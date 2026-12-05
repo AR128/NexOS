@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ChangeEvent, MouseEvent as ReactMouseEvent } from 'react'
+import type { ChangeEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { OsIcon } from '../../components/icons/OsIcons'
 import { DialogBox, type DialogKind } from '../../components/common/DialogBox'
 import { getErrorMessage, reportAppError } from '../../errorHandling'
@@ -33,11 +33,19 @@ const SIDEBAR_ITEMS = [
   { label: 'Trash', path: TRASH_DIR, icon: 'trash' as const },
 ]
 
-function isEditable(node: VfsNode | undefined): boolean {
+function isEditable(node: VfsNode | undefined, path?: string): boolean {
   if (!node || node.type !== 'file') return false
-  if (node.mime?.startsWith('text/') || node.mime?.includes('javascript') || node.mime?.includes('typescript')) return true
-  const name = ''
-  return !node.mime && name === ''
+  if (
+    node.mime?.startsWith('text/') ||
+    node.mime?.includes('javascript') ||
+    node.mime?.includes('typescript') ||
+    node.mime?.includes('json') ||
+    node.mime?.includes('xml')
+  ) {
+    return true
+  }
+  if (path && /\.(txt|md|json|js|jsx|ts|tsx|css|html|xml|csv)$/i.test(path)) return true
+  return !node.mime
 }
 
 function formatSize(node: VfsNode): string {
@@ -52,17 +60,27 @@ interface FileExplorerAppProps {
   confirmBeforeDelete: boolean
 }
 
+interface MarqueeState {
+  startX: number
+  startY: number
+  currentX: number
+  currentY: number
+}
+
 export function FileExplorerApp({ onOpenApp, confirmBeforeDelete }: FileExplorerAppProps) {
   const [tree, setTree] = useState<VfsTree>(() => loadVfs())
   const [cwd, setCwd] = useState('/home/nexos')
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selectedPaths, setSelectedPaths] = useState<string[]>([])
+  const [anchorPath, setAnchorPath] = useState<string | null>(null)
+  const [previewDismissed, setPreviewDismissed] = useState(false)
   const [search, setSearch] = useState('')
   const [editorContent, setEditorContent] = useState('')
   const [editorDirty, setEditorDirty] = useState(false)
-  const [clipboard, setClipboard] = useState<{ path: string; mode: 'copy' | 'cut' } | null>(null)
+  const [clipboard, setClipboard] = useState<{ paths: string[]; mode: 'copy' | 'cut' } | null>(null)
   const [history, setHistory] = useState(['/home/nexos'])
   const [historyIndex, setHistoryIndex] = useState(0)
   const [view, setView] = useState<'grid' | 'list'>('grid')
+  const [marquee, setMarquee] = useState<MarqueeState | null>(null)
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; path: string | null } | null>(null)
   const [dialog, setDialog] = useState<{
     open: boolean
@@ -80,6 +98,7 @@ export function FileExplorerApp({ onOpenApp, confirmBeforeDelete }: FileExplorer
   })
   const fileInputRef = useRef<HTMLInputElement>(null)
   const explorerRef = useRef<HTMLDivElement>(null)
+  const listPaneRef = useRef<HTMLDivElement>(null)
   const contextMenuRef = useRef<HTMLDivElement>(null)
 
   const closeDialog = () => setDialog((current) => ({ ...current, open: false }))
@@ -128,19 +147,64 @@ export function FileExplorerApp({ onOpenApp, confirmBeforeDelete }: FileExplorer
     return visible.filter((entry) => entry.name.toLowerCase().includes(term))
   }, [tree, cwd, search])
 
-  const selectedNode = selected ? tree[selected] : undefined
+  const primarySelected = selectedPaths.length === 1 ? selectedPaths[0] : null
+  const selectedNode = primarySelected ? tree[primarySelected] : undefined
+  const showPreview = !previewDismissed && selectedNode?.type === 'file'
 
-  const selectPath = (path: string, sourceTree = tree) => {
-    setSelected(path)
+  const setSingleSelection = (path: string, sourceTree = tree) => {
+    setSelectedPaths([path])
+    setAnchorPath(path)
+    setPreviewDismissed(false)
     const node = sourceTree[path]
     setEditorContent(node?.type === 'file' ? node.content ?? '' : '')
     setEditorDirty(false)
   }
 
+  const handleItemClick = (event: ReactMouseEvent<HTMLButtonElement>, path: string) => {
+    event.stopPropagation()
+    setContextMenu(null)
+
+    if (event.shiftKey && anchorPath) {
+      const anchorIdx = entries.findIndex((entry) => entry.path === anchorPath)
+      const targetIdx = entries.findIndex((entry) => entry.path === path)
+      if (anchorIdx !== -1 && targetIdx !== -1) {
+        const start = Math.min(anchorIdx, targetIdx)
+        const end = Math.max(anchorIdx, targetIdx)
+        const range = entries.slice(start, end + 1).map((entry) => entry.path)
+        if (event.ctrlKey || event.metaKey) {
+          setSelectedPaths((prev) => Array.from(new Set([...prev, ...range])))
+        } else {
+          setSelectedPaths(range)
+        }
+        return
+      }
+    }
+
+    if (event.ctrlKey || event.metaKey) {
+      setAnchorPath(path)
+      setSelectedPaths((prev) => {
+        const exists = prev.includes(path)
+        const next = exists ? prev.filter((p) => p !== path) : [...prev, path]
+        if (next.length === 1) {
+          const node = tree[next[0]]
+          setEditorContent(node?.type === 'file' ? node.content ?? '' : '')
+          setEditorDirty(false)
+          setPreviewDismissed(false)
+        }
+        return next
+      })
+      return
+    }
+
+    setSingleSelection(path)
+  }
+
   const navigate = (path: string, addHistory = true) => {
     if (tree[path]?.type !== 'dir') return
     setCwd(path)
-    setSelected(null)
+    setSelectedPaths([])
+    setAnchorPath(null)
+    setPreviewDismissed(false)
     setSearch('')
     if (addHistory) {
       const next = history.slice(0, historyIndex + 1)
@@ -214,12 +278,12 @@ export function FileExplorerApp({ onOpenApp, confirmBeforeDelete }: FileExplorer
           return
         }
         setTree(next)
-        selectPath(created, next)
+        setSingleSelection(created, next)
       },
     })
   }
 
-  const renameSelected = (path = selected) => {
+  const renameSelected = (path = primarySelected) => {
     if (!path) return
     setDialog({
       open: true,
@@ -237,23 +301,29 @@ export function FileExplorerApp({ onOpenApp, confirmBeforeDelete }: FileExplorer
           return
         }
         setTree(next)
-        selectPath(renamed, next)
+        setSingleSelection(renamed, next)
       },
     })
   }
 
-  const deleteSelected = (path = selected) => {
-    if (!path) return
-    const name = getBaseName(path)
+  const deletePaths = (targets: string[]) => {
+    if (targets.length === 0) return
+    const label =
+      targets.length === 1 ? `"${getBaseName(targets[0])}"` : `${targets.length} selected items`
+
     const performDelete = () => {
       closeDialog()
       const next = loadVfs()
-      if (!moveToTrash(next, path)) {
-        showMessage('Unable to move item', 'This item cannot be moved to Trash.')
-        return
+      let failed = 0
+      for (const target of targets) {
+        if (!moveToTrash(next, target)) failed++
       }
       setTree(next)
-      setSelected(null)
+      setSelectedPaths([])
+      setAnchorPath(null)
+      if (failed > 0) {
+        showMessage('Some items could not be moved', `${failed} item(s) could not be moved to Trash.`)
+      }
     }
 
     if (!confirmBeforeDelete) {
@@ -265,64 +335,83 @@ export function FileExplorerApp({ onOpenApp, confirmBeforeDelete }: FileExplorer
       open: true,
       kind: 'confirm',
       title: 'Move to Trash',
-      message: `Move "${name}" to the Recycle Bin?`,
+      message: `Move ${label} to the Recycle Bin?`,
       confirmLabel: 'Move',
       onConfirm: performDelete,
     })
   }
 
-  const deletePermanently = (path = selected) => {
-    if (!path) return
-    const name = getBaseName(path)
+  const deletePermanentlyPaths = (targets: string[]) => {
+    if (targets.length === 0) return
+    const label =
+      targets.length === 1 ? `"${getBaseName(targets[0])}"` : `${targets.length} selected items`
+
     setDialog({
       open: true,
       kind: 'confirm',
       title: 'Delete permanently?',
-      message: `Permanently delete "${name}"? This cannot be undone and it will not be sent to the Recycle Bin.`,
+      message: `Permanently delete ${label}? This cannot be undone and items will not be sent to the Recycle Bin.`,
       confirmLabel: 'Delete permanently',
       onConfirm: () => {
         closeDialog()
         const next = loadVfs()
-        if (!removePath(next, path, true)) {
-          showMessage('Unable to delete item', 'The item may have already been removed or cannot be deleted.')
-          return
+        let failed = 0
+        for (const target of targets) {
+          if (!removePath(next, target, true)) failed++
         }
         setTree(next)
-        setSelected(null)
-        if (clipboard && (clipboard.path === path || clipboard.path.startsWith(`${path}/`))) {
-          setClipboard(null)
+        setSelectedPaths([])
+        setAnchorPath(null)
+        if (clipboard) {
+          const remaining = clipboard.paths.filter(
+            (clipPath) => !targets.some((t) => clipPath === t || clipPath.startsWith(`${t}/`)),
+          )
+          setClipboard(remaining.length > 0 ? { ...clipboard, paths: remaining } : null)
+        }
+        if (failed > 0) {
+          showMessage('Some items were not deleted', `${failed} item(s) could not be removed.`)
         }
       },
     })
   }
 
-  const copySelected = (path = selected) => {
-    if (path) setClipboard({ path, mode: 'copy' })
+  const copyPaths = (paths: string[]) => {
+    if (paths.length > 0) setClipboard({ paths, mode: 'copy' })
   }
 
-  const cutSelected = (path = selected) => {
-    if (path) setClipboard({ path, mode: 'cut' })
+  const cutPaths = (paths: string[]) => {
+    if (paths.length > 0) setClipboard({ paths, mode: 'cut' })
   }
 
   const pasteClipboard = (destinationDir = cwd) => {
-    if (!clipboard) return
+    if (!clipboard || clipboard.paths.length === 0) return
     const next = loadVfs()
-    const result = clipboard.mode === 'copy'
-      ? copyPath(next, clipboard.path, destinationDir)
-      : movePath(next, clipboard.path, destinationDir)
-    if (!result) {
-      showMessage('Paste failed', 'Check the destination and item type.')
-      return
+    const created: string[] = []
+    let failed = 0
+    for (const sourcePath of clipboard.paths) {
+      const result = clipboard.mode === 'copy'
+        ? copyPath(next, sourcePath, destinationDir)
+        : movePath(next, sourcePath, destinationDir)
+      if (result) created.push(result)
+      else failed++
     }
     setTree(next)
-    selectPath(result, next)
+    if (created.length === 1) {
+      setSingleSelection(created[0], next)
+    } else if (created.length > 1) {
+      setSelectedPaths(created)
+      setAnchorPath(created[0])
+    }
     if (clipboard.mode === 'cut') setClipboard(null)
+    if (failed > 0) {
+      showMessage('Some items failed to paste', `${failed} item(s) could not be pasted. Check destination and item type.`)
+    }
   }
 
   const saveEditor = () => {
-    if (!selected) return
+    if (!primarySelected) return
     const next = loadVfs()
-    if (writeFile(next, selected, editorContent)) {
+    if (writeFile(next, primarySelected, editorContent)) {
       setTree(next)
       setEditorDirty(false)
     } else {
@@ -331,7 +420,7 @@ export function FileExplorerApp({ onOpenApp, confirmBeforeDelete }: FileExplorer
   }
 
   const downloadSelected = () => {
-    if (!selected || !selectedNode || selectedNode.type !== 'file') return
+    if (!primarySelected || !selectedNode || selectedNode.type !== 'file') return
     let url: string | null = null
     try {
       const content = selectedNode.content ?? ''
@@ -347,7 +436,7 @@ export function FileExplorerApp({ onOpenApp, confirmBeforeDelete }: FileExplorer
       url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = getBaseName(selected)
+      link.download = getBaseName(primarySelected)
       link.click()
     } catch (error) {
       reportAppError(error, 'File download')
@@ -400,13 +489,86 @@ export function FileExplorerApp({ onOpenApp, confirmBeforeDelete }: FileExplorer
     }
     if (entry.name.toLowerCase().endsWith('.txt')) {
       onOpenApp('notepad', entry.path)
+    } else {
+      setSingleSelection(entry.path)
     }
   }
+
+  // Marquee drag selection in the files pane
+  const handlePanePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return
+    if ((event.target as HTMLElement).closest('[data-explorer-item]')) return
+    setContextMenu(null)
+    if (!event.ctrlKey && !event.metaKey) {
+      setSelectedPaths([])
+      setAnchorPath(null)
+    }
+    const pane = listPaneRef.current
+    if (!pane) return
+    const rect = pane.getBoundingClientRect()
+    const x = event.clientX - rect.left + pane.scrollLeft
+    const y = event.clientY - rect.top + pane.scrollTop
+    setMarquee({ startX: x, startY: y, currentX: x, currentY: y })
+  }
+
+  useEffect(() => {
+    if (!marquee) return
+
+    const handlePointerMove = (event: globalThis.PointerEvent) => {
+      const pane = listPaneRef.current
+      if (!pane) return
+      const rect = pane.getBoundingClientRect()
+      const currentX = Math.max(0, Math.min(pane.scrollWidth, event.clientX - rect.left + pane.scrollLeft))
+      const currentY = Math.max(0, Math.min(pane.scrollHeight, event.clientY - rect.top + pane.scrollTop))
+
+      setMarquee((prev) => (prev ? { ...prev, currentX, currentY } : null))
+
+      const left = Math.min(marquee.startX, currentX)
+      const right = Math.max(marquee.startX, currentX)
+      const top = Math.min(marquee.startY, currentY)
+      const bottom = Math.max(marquee.startY, currentY)
+
+      if (Math.abs(right - left) < 4 && Math.abs(bottom - top) < 4) return
+
+      const itemEls = pane.querySelectorAll<HTMLElement>('[data-explorer-item]')
+      const hits: string[] = []
+      itemEls.forEach((el) => {
+        const path = el.dataset.explorerItem
+        if (!path) return
+        const elRect = el.getBoundingClientRect()
+        const elLeft = elRect.left - rect.left + pane.scrollLeft
+        const elTop = elRect.top - rect.top + pane.scrollTop
+        const elRight = elLeft + elRect.width
+        const elBottom = elTop + elRect.height
+        if (elLeft < right && elRight > left && elTop < bottom && elBottom > top) {
+          hits.push(path)
+        }
+      })
+
+      setSelectedPaths(hits)
+      if (hits.length > 0) {
+        setAnchorPath(hits[0])
+      }
+    }
+
+    const handlePointerUp = () => setMarquee(null)
+
+    window.addEventListener('pointermove', handlePointerMove)
+    window.addEventListener('pointerup', handlePointerUp)
+    window.addEventListener('pointercancel', handlePointerUp)
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove)
+      window.removeEventListener('pointerup', handlePointerUp)
+      window.removeEventListener('pointercancel', handlePointerUp)
+    }
+  }, [marquee])
 
   const openContextMenu = (event: ReactMouseEvent<HTMLElement>, path: string | null) => {
     event.preventDefault()
     event.stopPropagation()
-    if (path) selectPath(path)
+    if (path && !selectedPaths.includes(path)) {
+      setSingleSelection(path)
+    }
     const bounds = explorerRef.current?.getBoundingClientRect()
     if (!bounds) return
     const hasPasteTarget = Boolean(clipboard && (!path || tree[path]?.type === 'dir'))
@@ -424,23 +586,77 @@ export function FileExplorerApp({ onOpenApp, confirmBeforeDelete }: FileExplorer
     else setContextMenu(null)
   }
 
+  const handleExplorerKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement
+    if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return
+
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
+      event.preventDefault()
+      const allPaths = entries.map((entry) => entry.path)
+      setSelectedPaths(allPaths)
+      if (allPaths.length > 0) setAnchorPath(allPaths[0])
+      return
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c' && selectedPaths.length > 0) {
+      event.preventDefault()
+      copyPaths(selectedPaths)
+      return
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'x' && selectedPaths.length > 0) {
+      event.preventDefault()
+      cutPaths(selectedPaths)
+      return
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v' && clipboard) {
+      event.preventDefault()
+      pasteClipboard(cwd)
+      return
+    }
+    if (event.key === 'Delete' && selectedPaths.length > 0) {
+      event.preventDefault()
+      if (cwd === TRASH_DIR) deletePermanentlyPaths(selectedPaths)
+      else deletePaths(selectedPaths)
+      return
+    }
+    if (event.key === 'Escape' && selectedPaths.length > 0) {
+      setSelectedPaths([])
+      setAnchorPath(null)
+    }
+  }
+
   const runContextAction = (action: 'copy' | 'cut' | 'rename' | 'delete' | 'delete-permanently') => {
     const path = contextMenu?.path
     setContextMenu(null)
     if (!path) return
-    if (action === 'copy') copySelected(path)
-    if (action === 'cut') cutSelected(path)
+    const targets = selectedPaths.includes(path) ? selectedPaths : [path]
+    if (action === 'copy') copyPaths(targets)
+    if (action === 'cut') cutPaths(targets)
     if (action === 'rename') renameSelected(path)
-    if (action === 'delete') deleteSelected(path)
-    if (action === 'delete-permanently') deletePermanently(path)
+    if (action === 'delete') deletePaths(targets)
+    if (action === 'delete-permanently') deletePermanentlyPaths(targets)
   }
+
+  const marqueeRect = marquee
+    ? {
+        left: Math.min(marquee.startX, marquee.currentX),
+        top: Math.min(marquee.startY, marquee.currentY),
+        width: Math.abs(marquee.currentX - marquee.startX),
+        height: Math.abs(marquee.currentY - marquee.startY),
+      }
+    : null
+
+  const contextTargets = contextMenu?.path
+    ? (selectedPaths.includes(contextMenu.path) ? selectedPaths : [contextMenu.path])
+    : []
 
   return (
     <>
     <div
       ref={explorerRef}
+      tabIndex={-1}
+      onKeyDown={handleExplorerKeyDown}
       onContextMenu={handleExplorerContextMenu}
-      className="relative flex h-full min-h-0 text-xs text-[var(--nx-text-primary)]"
+      className="relative flex h-full min-h-0 text-xs text-[var(--nx-text-primary)] outline-none"
     >
       <aside className="w-36 shrink-0 border-r border-[var(--nx-surface-border)] p-2">
         <div className="mb-2 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--nx-text-tertiary)]">
@@ -484,11 +700,40 @@ export function FileExplorerApp({ onOpenApp, confirmBeforeDelete }: FileExplorer
           />
         </div>
 
-        <div className="flex items-center gap-1 border-b border-[var(--nx-surface-border)] px-2 py-1.5">
+        <div className="flex flex-wrap items-center gap-1 border-b border-[var(--nx-surface-border)] px-2 py-1.5">
           <button type="button" onClick={createFolder} className="rounded-lg border border-[var(--nx-surface-border)] px-2 py-1 hover:bg-[var(--nx-surface-glass)]">New folder</button>
           <button type="button" onClick={createTextFile} className="rounded-lg border border-[var(--nx-surface-border)] px-2 py-1 hover:bg-[var(--nx-surface-glass)]">New file</button>
           <button type="button" onClick={() => fileInputRef.current?.click()} className="rounded-lg border border-[var(--nx-surface-border)] px-2 py-1 hover:bg-[var(--nx-surface-glass)]">Import</button>
           <input ref={fileInputRef} type="file" multiple className="hidden" onChange={importFiles} />
+
+          {selectedPaths.length > 1 && (
+            <div className="ml-2 flex items-center gap-1 rounded-lg border border-[color-mix(in_srgb,var(--nx-accent)_40%,transparent)] bg-[color-mix(in_srgb,var(--nx-accent)_12%,transparent)] px-2 py-0.5 text-[11px]">
+              <span className="font-medium text-[var(--nx-accent-strong)]">
+                {selectedPaths.length} selected
+              </span>
+              <button type="button" onClick={() => copyPaths(selectedPaths)} className="rounded px-1.5 py-0.5 hover:bg-white/10">Copy</button>
+              <button type="button" onClick={() => cutPaths(selectedPaths)} className="rounded px-1.5 py-0.5 hover:bg-white/10">Cut</button>
+              <button
+                type="button"
+                onClick={() => cwd === TRASH_DIR ? deletePermanentlyPaths(selectedPaths) : deletePaths(selectedPaths)}
+                className="rounded px-1.5 py-0.5 text-rose-300 hover:bg-white/10"
+              >
+                {cwd === TRASH_DIR ? 'Delete' : 'Trash'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedPaths([])
+                  setAnchorPath(null)
+                }}
+                className="rounded px-1 py-0.5 text-[var(--nx-text-tertiary)] hover:bg-white/10"
+                title="Clear selection"
+              >
+                ×
+              </button>
+            </div>
+          )}
+
           <button type="button" onClick={refresh} className="ml-auto rounded px-2 py-1 hover:bg-[var(--nx-surface-glass)]">Refresh</button>
           <button type="button" onClick={() => setView(view === 'grid' ? 'list' : 'grid')} className="rounded px-2 py-1 hover:bg-[var(--nx-surface-glass)]">
             {view === 'grid' ? 'List' : 'Grid'}
@@ -496,60 +741,104 @@ export function FileExplorerApp({ onOpenApp, confirmBeforeDelete }: FileExplorer
         </div>
 
         <div className="flex min-h-0 flex-1">
-          <div className="nx-scroll min-w-0 flex-1 overflow-auto p-3">
+          <div
+            ref={listPaneRef}
+            onPointerDown={handlePanePointerDown}
+            className="nx-scroll relative min-w-0 flex-1 overflow-auto p-3 select-none"
+          >
             {entries.length === 0 ? (
               <div className="flex h-full items-center justify-center text-[var(--nx-text-tertiary)]">
                 {search ? 'No matching files or folders' : 'This folder is empty'}
               </div>
             ) : view === 'grid' ? (
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 xl:grid-cols-5">
-                {entries.map((entry) => (
-                  <button
-                    key={entry.path}
-                    type="button"
-                    onClick={() => selectPath(entry.path)}
-                    onDoubleClick={() => openEntry(entry)}
-                    onContextMenu={(event) => openContextMenu(event, entry.path)}
-                    className={`flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl border p-2 text-center ${
-                      selected === entry.path ? 'border-[var(--nx-accent)] bg-[var(--nx-surface-glass-strong)]' : 'border-transparent hover:border-[var(--nx-surface-border)] hover:bg-[var(--nx-surface-glass)]'
-                    }`}
-                  >
-                    <OsIcon name={entry.node.type === 'dir' ? 'folder' : 'notepad'} className="h-7 w-7 text-[var(--nx-accent-strong)]" />
-                    <span className="max-w-full truncate">{entry.name}</span>
-                  </button>
-                ))}
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(94px,1fr))] gap-2.5">
+                {entries.map((entry) => {
+                  const isSelected = selectedPaths.includes(entry.path)
+                  return (
+                    <button
+                      key={entry.path}
+                      type="button"
+                      data-explorer-item={entry.path}
+                      title={entry.name}
+                      onClick={(event) => handleItemClick(event, entry.path)}
+                      onDoubleClick={() => openEntry(entry)}
+                      onContextMenu={(event) => openContextMenu(event, entry.path)}
+                      className={`flex min-h-[88px] min-w-0 flex-col items-center justify-start gap-1.5 rounded-xl border px-2 py-2.5 text-center transition-colors ${
+                        isSelected
+                          ? 'border-[var(--nx-accent)] bg-[var(--nx-surface-glass-strong)]'
+                          : 'border-transparent hover:border-[var(--nx-surface-border)] hover:bg-[var(--nx-surface-glass)]'
+                      }`}
+                    >
+                      <OsIcon
+                        name={entry.node.type === 'dir' ? 'folder' : 'notepad'}
+                        className="h-7 w-7 shrink-0 text-[var(--nx-accent-strong)]"
+                      />
+                      <span className="line-clamp-2 w-full break-words text-[11px] leading-tight">
+                        {entry.name}
+                      </span>
+                    </button>
+                  )
+                })}
               </div>
             ) : (
-              <div>
-                {entries.map((entry) => (
-                  <button
-                    key={entry.path}
-                    type="button"
-                    onClick={() => selectPath(entry.path)}
-                    onDoubleClick={() => openEntry(entry)}
-                    onContextMenu={(event) => openContextMenu(event, entry.path)}
-                    className={`grid w-full grid-cols-[28px_minmax(0,1fr)_80px] items-center rounded-lg px-2 py-1.5 text-left ${
-                      selected === entry.path ? 'bg-[var(--nx-surface-glass-strong)]' : 'hover:bg-[var(--nx-surface-glass)]'
-                    }`}
-                  >
-                    <OsIcon name={entry.node.type === 'dir' ? 'folder' : 'notepad'} className="h-4 w-4 text-[var(--nx-accent-strong)]" />
-                    <span className="truncate">{entry.name}</span>
-                    <span className="text-right text-[var(--nx-text-tertiary)]">{formatSize(entry.node)}</span>
-                  </button>
-                ))}
+              <div className="space-y-0.5">
+                {entries.map((entry) => {
+                  const isSelected = selectedPaths.includes(entry.path)
+                  return (
+                    <button
+                      key={entry.path}
+                      type="button"
+                      data-explorer-item={entry.path}
+                      onClick={(event) => handleItemClick(event, entry.path)}
+                      onDoubleClick={() => openEntry(entry)}
+                      onContextMenu={(event) => openContextMenu(event, entry.path)}
+                      className={`grid w-full grid-cols-[28px_minmax(0,1fr)_80px] items-center rounded-lg px-2 py-1.5 text-left ${
+                        isSelected
+                          ? 'bg-[var(--nx-surface-glass-strong)] ring-1 ring-[color-mix(in_srgb,var(--nx-accent)_50%,transparent)]'
+                          : 'hover:bg-[var(--nx-surface-glass)]'
+                      }`}
+                    >
+                      <OsIcon name={entry.node.type === 'dir' ? 'folder' : 'notepad'} className="h-4 w-4 text-[var(--nx-accent-strong)]" />
+                      <span className="truncate">{entry.name}</span>
+                      <span className="text-right text-[var(--nx-text-tertiary)]">{formatSize(entry.node)}</span>
+                    </button>
+                  )
+                })}
               </div>
+            )}
+
+            {marqueeRect && (marqueeRect.width > 4 || marqueeRect.height > 4) && (
+              <div
+                className="pointer-events-none absolute z-10 rounded border border-[var(--nx-accent)] bg-[color-mix(in_srgb,var(--nx-accent)_16%,transparent)]"
+                style={{
+                  left: `${marqueeRect.left}px`,
+                  top: `${marqueeRect.top}px`,
+                  width: `${marqueeRect.width}px`,
+                  height: `${marqueeRect.height}px`,
+                }}
+              />
             )}
           </div>
 
-          {selectedNode?.type === 'file' && (
+          {showPreview && (
             <aside className="flex w-56 shrink-0 flex-col border-l border-[var(--nx-surface-border)]">
-              <div className="border-b border-[var(--nx-surface-border)] px-3 py-2">
-                <div className="truncate font-medium">{selected ? getBaseName(selected) : ''}</div>
-                <div className="mt-1 text-[10px] text-[var(--nx-text-tertiary)]">
-                  {selectedNode.mime ?? 'application/octet-stream'} · {formatSize(selectedNode)}
+              <div className="flex items-start justify-between gap-2 border-b border-[var(--nx-surface-border)] px-3 py-2">
+                <div className="min-w-0">
+                  <div className="truncate font-medium">{primarySelected ? getBaseName(primarySelected) : ''}</div>
+                  <div className="mt-1 text-[10px] text-[var(--nx-text-tertiary)]">
+                    {selectedNode.mime ?? 'application/octet-stream'} · {formatSize(selectedNode)}
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setPreviewDismissed(true)}
+                  aria-label="Close preview"
+                  className="shrink-0 rounded px-1 text-[var(--nx-text-tertiary)] hover:bg-[var(--nx-surface-glass)] hover:text-[var(--nx-text-primary)]"
+                >
+                  ×
+                </button>
               </div>
-              {isEditable(selectedNode) ? (
+              {isEditable(selectedNode, primarySelected ?? undefined) ? (
                 <>
                   <textarea
                     value={editorContent}
@@ -589,11 +878,21 @@ export function FileExplorerApp({ onOpenApp, confirmBeforeDelete }: FileExplorer
       >
         {contextMenu.path ? (
           <>
-            <button type="button" role="menuitem" onClick={() => runContextAction('copy')} className="w-full rounded px-3 py-2 text-left hover:bg-[var(--nx-surface-glass)]">COPY</button>
-            <button type="button" role="menuitem" onClick={() => runContextAction('cut')} className="w-full rounded px-3 py-2 text-left hover:bg-[var(--nx-surface-glass)]">CUT</button>
-            <button type="button" role="menuitem" onClick={() => runContextAction('rename')} className="w-full rounded px-3 py-2 text-left hover:bg-[var(--nx-surface-glass)]">RENAME</button>
-            <button type="button" role="menuitem" disabled={cwd === TRASH_DIR} onClick={() => runContextAction('delete')} className="w-full rounded px-3 py-2 text-left text-[var(--nx-accent-strong)] hover:bg-[var(--nx-surface-glass)] disabled:opacity-40">DELETE</button>
-            <button type="button" role="menuitem" onClick={() => runContextAction('delete-permanently')} className="w-full rounded px-3 py-2 text-left text-rose-300 hover:bg-[var(--nx-surface-glass)]">DELETE PERMANENTLY</button>
+            <button type="button" role="menuitem" onClick={() => runContextAction('copy')} className="w-full rounded px-3 py-2 text-left hover:bg-[var(--nx-surface-glass)]">
+              COPY {contextTargets.length > 1 ? `(${contextTargets.length})` : ''}
+            </button>
+            <button type="button" role="menuitem" onClick={() => runContextAction('cut')} className="w-full rounded px-3 py-2 text-left hover:bg-[var(--nx-surface-glass)]">
+              CUT {contextTargets.length > 1 ? `(${contextTargets.length})` : ''}
+            </button>
+            {contextTargets.length === 1 && (
+              <button type="button" role="menuitem" onClick={() => runContextAction('rename')} className="w-full rounded px-3 py-2 text-left hover:bg-[var(--nx-surface-glass)]">RENAME</button>
+            )}
+            <button type="button" role="menuitem" disabled={cwd === TRASH_DIR} onClick={() => runContextAction('delete')} className="w-full rounded px-3 py-2 text-left text-[var(--nx-accent-strong)] hover:bg-[var(--nx-surface-glass)] disabled:opacity-40">
+              DELETE {contextTargets.length > 1 ? `(${contextTargets.length})` : ''}
+            </button>
+            <button type="button" role="menuitem" onClick={() => runContextAction('delete-permanently')} className="w-full rounded px-3 py-2 text-left text-rose-300 hover:bg-[var(--nx-surface-glass)]">
+              DELETE PERMANENTLY {contextTargets.length > 1 ? `(${contextTargets.length})` : ''}
+            </button>
           </>
         ) : null}
         {clipboard && (!contextMenu.path || tree[contextMenu.path]?.type === 'dir') && (
@@ -611,7 +910,7 @@ export function FileExplorerApp({ onOpenApp, confirmBeforeDelete }: FileExplorer
               }}
               className="w-full rounded px-3 py-2 text-left hover:bg-[var(--nx-surface-glass)]"
             >
-              PASTE
+              PASTE {clipboard.paths.length > 1 ? `(${clipboard.paths.length})` : ''}
             </button>
           </>
         )}

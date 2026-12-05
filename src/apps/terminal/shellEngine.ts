@@ -490,7 +490,7 @@ export function executeShellCommand(
         `${ANSI.brightCyan}/_/|_/ \\__/ />  <\\____/___/ /  ${ANSI.reset}  ${ANSI.cyan}Shell:${ANSI.reset} xterm.js + NexShell`,
         `${ANSI.brightCyan}           /_/|_|      /____/  ${ANSI.reset}  ${ANSI.cyan}Theme:${ANSI.reset} ${ctx.settings.theme} (${ctx.settings.accent})`,
         `                                 ${ANSI.cyan}Wallpaper:${ANSI.reset} ${ctx.settings.wallpaper}`,
-        `                                 ${ANSI.cyan}UI Stack:${ANSI.reset} React 19 + Tailwind CSS`,
+        `                                 ${ANSI.cyan}UI Stack:${ANSI.reset} Vite + React  `,
       ],
     }
   }

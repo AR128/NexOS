@@ -6,10 +6,10 @@ export const APP_REGISTRY: AppDefinition[] = [
     name: 'About NexOS',
     icon: 'nexos',
     tint: 'from-teal-400/25 to-emerald-500/10 text-teal-300 border-teal-400/25',
-    description: 'System overview, architecture, and build info',
+    description: 'Version, system information, applications, and credits',
     category: 'System',
     pinned: true,
-    defaultSize: { width: 520, height: 420 },
+    defaultSize: { width: 680, height: 520 },
     desktopPosition: { col: 0, row: 0 },
   },
   {

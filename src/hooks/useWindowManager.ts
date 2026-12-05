@@ -1,16 +1,34 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { APP_REGISTRY } from '../data/apps'
 import type { AppId, WindowInstance } from '../types/os'
+import { logSystemEvent } from '../utils/devLogger'
 
 export function useWindowManager() {
   const [windows, setWindows] = useState<WindowInstance[]>([])
   const [activeWindowId, setActiveWindowId] = useState<string | null>(null)
   const [recentAppIds, setRecentAppIds] = useState<AppId[]>(['terminal', 'file-explorer', 'notepad'])
   const zCounterRef = useRef(20)
+  const windowsRef = useRef<WindowInstance[]>(windows)
+
+  useEffect(() => {
+    windowsRef.current = windows
+  }, [windows])
 
   const openApp = useCallback((appId: AppId, filePath?: string) => {
     const app = APP_REGISTRY.find((item) => item.id === appId)
     if (!app) return
+
+    const existingNow = windowsRef.current.find((w) =>
+      w.appId === appId && (appId !== 'notepad' || w.filePath === filePath),
+    )
+    if (existingNow) {
+      logSystemEvent(
+        'APP',
+        `${existingNow.minimized ? 'RESTORE' : 'FOCUS'} ${app.id} (${filePath ?? app.name})`,
+      )
+    } else {
+      logSystemEvent('APP', `OPEN ${app.id} (${filePath ?? app.name})`)
+    }
 
     setRecentAppIds((prev) => [appId, ...prev.filter((id) => id !== appId)].slice(0, 6))
 
@@ -29,13 +47,18 @@ export function useWindowManager() {
         )
       }
 
-      const cascade = (prev.length % 6) * 26
+      const cascade = (prev.length % 5) * 18
       const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1280
       const viewportH = typeof window !== 'undefined' ? window.innerHeight : 720
-      const width = Math.min(app.defaultSize.width, Math.max(320, viewportW - 48))
-      const height = Math.min(app.defaultSize.height, Math.max(240, viewportH - 96))
-      const x = Math.max(24, Math.round((viewportW - width) / 2) + cascade - 40)
-      const y = Math.max(20, Math.round((viewportH - 52 - height) / 2) + cascade - 20)
+      const workspaceH = Math.max(280, viewportH - 36)
+      const width = Math.max(320, Math.min(viewportW - 32, Math.round(viewportW * 0.92)))
+      const height = Math.max(240, Math.min(workspaceH - 28, Math.round(workspaceH * 0.92)))
+      const maxX = Math.max(12, viewportW - width - 12)
+      const maxY = Math.max(12, workspaceH - height - 12)
+      const baseX = Math.round((viewportW - width) / 2)
+      const baseY = Math.round((workspaceH - height) / 2)
+      const x = Math.min(maxX, Math.max(12, baseX + (prev.length > 0 ? cascade - 16 : 0)))
+      const y = Math.min(maxY, Math.max(12, baseY + (prev.length > 0 ? cascade - 16 : 0)))
 
       const created: WindowInstance = {
         id: `${appId}-${Date.now()}`,
@@ -57,6 +80,10 @@ export function useWindowManager() {
   }, [])
 
   const focusWindow = useCallback((windowId: string) => {
+    const target = windowsRef.current.find((w) => w.id === windowId)
+    if (target && target.minimized) {
+      logSystemEvent('APP', `RESTORE ${target.appId} (${target.title})`)
+    }
     const nextZ = ++zCounterRef.current
     setActiveWindowId(windowId)
     setWindows((prev) =>
@@ -66,6 +93,18 @@ export function useWindowManager() {
 
   const toggleTaskbarWindow = useCallback(
     (windowId: string) => {
+      const targetNow = windowsRef.current.find((w) => w.id === windowId)
+      if (targetNow) {
+        if (!targetNow.minimized && activeWindowId === windowId) {
+          logSystemEvent('APP', `MINIMIZE ${targetNow.appId} (${targetNow.title})`)
+        } else {
+          logSystemEvent(
+            'APP',
+            `${targetNow.minimized ? 'RESTORE' : 'FOCUS'} ${targetNow.appId} (${targetNow.title})`,
+          )
+        }
+      }
+
       setWindows((prev) => {
         const target = prev.find((w) => w.id === windowId)
         if (!target) return prev
@@ -86,11 +125,20 @@ export function useWindowManager() {
   )
 
   const minimizeWindow = useCallback((windowId: string) => {
+    const target = windowsRef.current.find((w) => w.id === windowId)
+    if (target) logSystemEvent('APP', `MINIMIZE ${target.appId} (${target.title})`)
     setWindows((prev) => prev.map((w) => (w.id === windowId ? { ...w, minimized: true } : w)))
     setActiveWindowId((prev) => (prev === windowId ? null : prev))
   }, [])
 
   const toggleMaximizeWindow = useCallback((windowId: string) => {
+    const target = windowsRef.current.find((w) => w.id === windowId)
+    if (target) {
+      logSystemEvent(
+        'APP',
+        `${target.maximized ? 'UNMAXIMIZE' : 'MAXIMIZE'} ${target.appId} (${target.title})`,
+      )
+    }
     const nextZ = ++zCounterRef.current
     setActiveWindowId(windowId)
     setWindows((prev) =>
@@ -118,6 +166,8 @@ export function useWindowManager() {
   )
 
   const closeWindow = useCallback((windowId: string) => {
+    const target = windowsRef.current.find((w) => w.id === windowId)
+    if (target) logSystemEvent('APP', `CLOSE ${target.appId} (${target.title})`)
     setWindows((prev) => prev.filter((w) => w.id !== windowId))
     setActiveWindowId((prev) => (prev === windowId ? null : prev))
   }, [])

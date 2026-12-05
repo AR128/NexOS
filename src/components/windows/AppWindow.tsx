@@ -1,4 +1,4 @@
-import { useRef, type PointerEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type PointerEvent, type ReactNode } from 'react'
 import type { WindowInstance } from '../../types/os'
 import { OsIcon } from '../icons/OsIcons'
 
@@ -39,6 +39,60 @@ const RESIZE_HANDLES: Array<{ direction: ResizeDirection; className: string; lab
   { direction: 'nw', className: 'top-0 left-0 h-3 w-3 cursor-nwse-resize', label: 'top left corner' },
 ]
 
+function getDockTargetDelta(winEl: HTMLElement, win: WindowInstance): { dx: number; dy: number } {
+  const winRect = winEl.getBoundingClientRect()
+  const winCenterX = winRect.left + winRect.width / 2
+  const winCenterY = winRect.top + winRect.height / 2
+
+  const dockTarget =
+    document.querySelector(`[data-dock-window="${win.id}"]`) ??
+    document.querySelector(`[data-dock-app="${win.appId}"]`)
+
+  if (dockTarget) {
+    const targetRect = dockTarget.getBoundingClientRect()
+    if (targetRect.width > 0 && targetRect.height > 0) {
+      return {
+        dx: targetRect.left + targetRect.width / 2 - winCenterX,
+        dy: Math.min(targetRect.top + targetRect.height / 2, window.innerHeight - 28) - winCenterY,
+      }
+    }
+  }
+
+  return {
+    dx: window.innerWidth / 2 - winCenterX,
+    dy: window.innerHeight - 28 - winCenterY,
+  }
+}
+
+function getOpenOriginDelta(winEl: HTMLElement, win: WindowInstance): { dx: number; dy: number } {
+  const winRect = winEl.getBoundingClientRect()
+  const winCenterX = winRect.left + winRect.width / 2
+  const winCenterY = winRect.top + winRect.height / 2
+
+  const fileSelector =
+    win.filePath && typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+      ? `[data-explorer-item="${CSS.escape(win.filePath)}"]`
+      : null
+
+  const originTarget =
+    (fileSelector ? document.querySelector(fileSelector) : null) ??
+    document.querySelector(`[data-desktop-icon="${win.appId}"]`) ??
+    document.querySelector(`[data-dock-window="${win.id}"]`) ??
+    document.querySelector(`[data-dock-app="${win.appId}"]`)
+
+  if (originTarget) {
+    const rect = originTarget.getBoundingClientRect()
+    if (rect.width > 0 && rect.height > 0) {
+      return {
+        dx: rect.left + rect.width / 2 - winCenterX,
+        dy: Math.min(rect.top + rect.height / 2, window.innerHeight - 28) - winCenterY,
+      }
+    }
+  }
+
+  return { dx: 0, dy: 24 }
+}
+
 export function AppWindow({
   win,
   isActive,
@@ -50,6 +104,10 @@ export function AppWindow({
   onResize,
   children,
 }: AppWindowProps) {
+  const windowRef = useRef<HTMLElement>(null)
+  const prevMinimizedRef = useRef<boolean | null>(null)
+  const activeAnimRef = useRef<Animation | null>(null)
+
   const dragStateRef = useRef<{
     startX: number
     startY: number
@@ -58,7 +116,138 @@ export function AppWindow({
   } | null>(null)
   const resizeStateRef = useRef<ResizeState | null>(null)
 
-  if (win.minimized) return null
+  useLayoutEffect(() => {
+    const el = windowRef.current
+    if (!el) return
+
+    const wasMinimized = prevMinimizedRef.current
+    prevMinimizedRef.current = win.minimized
+
+    activeAnimRef.current?.cancel()
+    activeAnimRef.current = null
+
+    if (wasMinimized === null) {
+      if (win.minimized) {
+        el.style.visibility = 'hidden'
+        el.style.pointerEvents = 'none'
+        return
+      }
+      el.style.visibility = 'visible'
+      el.style.pointerEvents = 'auto'
+      if (typeof el.animate === 'function') {
+        const { dx, dy } = getOpenOriginDelta(el, win)
+        const openAnim = el.animate(
+          [
+            {
+              transform: `translate3d(${dx}px, ${dy}px, 0) perspective(900px) rotateX(12deg) scale(0.16, 0.14)`,
+              opacity: 0,
+              filter: 'blur(2px)',
+            },
+            {
+              transform: `translate3d(${dx * 0.08}px, ${dy * 0.08}px, 0) perspective(900px) rotateX(2deg) scale(1.015, 1.015)`,
+              opacity: 1,
+              filter: 'blur(0px)',
+              offset: 0.72,
+            },
+            {
+              transform: 'translate3d(0, 0, 0) perspective(900px) rotateX(0deg) scale(1, 1)',
+              opacity: 1,
+              filter: 'blur(0px)',
+            },
+          ],
+          { duration: 340, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+        )
+        activeAnimRef.current = openAnim
+        openAnim.onfinish = () => {
+          if (activeAnimRef.current === openAnim) {
+            activeAnimRef.current = null
+          }
+        }
+      }
+      return
+    }
+
+    if (wasMinimized === win.minimized) return
+
+    if (win.minimized) {
+      el.style.visibility = 'visible'
+      el.style.pointerEvents = 'none'
+
+      if (typeof el.animate !== 'function') {
+        el.style.visibility = 'hidden'
+        return
+      }
+
+      const { dx, dy } = getDockTargetDelta(el, win)
+      const anim = el.animate(
+        [
+          {
+            transform: 'translate3d(0, 0, 0) perspective(900px) rotateX(0deg) scale(1, 1)',
+            opacity: 1,
+            filter: 'blur(0px)',
+          },
+          {
+            transform: `translate3d(${dx * 0.28}px, ${dy * 0.22}px, 0) perspective(900px) rotateX(14deg) scale(0.7, 0.84)`,
+            opacity: 0.92,
+            filter: 'blur(0px)',
+            offset: 0.38,
+          },
+          {
+            transform: `translate3d(${dx}px, ${dy}px, 0) perspective(900px) rotateX(26deg) scale(0.06, 0.04)`,
+            opacity: 0,
+            filter: 'blur(2px)',
+          },
+        ],
+        {
+          delay: 110,
+          duration: 550,
+          easing: 'cubic-bezier(0.32, 0.72, 0, 1)',
+          fill: 'both',
+        },
+      )
+      activeAnimRef.current = anim
+      anim.onfinish = () => {
+        if (activeAnimRef.current !== anim) return
+        el.style.visibility = 'hidden'
+        anim.cancel()
+        activeAnimRef.current = null
+      }
+    } else {
+      el.style.visibility = 'visible'
+      el.style.pointerEvents = 'auto'
+
+      if (typeof el.animate !== 'function') return
+
+      const { dx, dy } = getDockTargetDelta(el, win)
+      const anim = el.animate(
+        [
+          {
+            transform: `translate3d(${dx}px, ${dy}px, 0) perspective(900px) rotateX(22deg) scale(0.08, 0.05)`,
+            opacity: 0,
+          },
+          {
+            transform: `translate3d(${dx * 0.1}px, ${dy * 0.08}px, 0) perspective(900px) rotateX(4deg) scale(1.01, 1.01)`,
+            opacity: 1,
+            offset: 0.72,
+          },
+          {
+            transform: 'translate3d(0, 0, 0) perspective(900px) rotateX(0deg) scale(1, 1)',
+            opacity: 1,
+          },
+        ],
+        {
+          duration: 340,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        },
+      )
+      activeAnimRef.current = anim
+      anim.onfinish = () => {
+        if (activeAnimRef.current === anim) {
+          activeAnimRef.current = null
+        }
+      }
+    }
+  }, [win])
 
   const handleTitlebarPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('button')) return
@@ -170,8 +359,10 @@ export function AppWindow({
 
   return (
     <section
+      ref={windowRef}
       role="dialog"
       aria-label={win.title}
+      aria-hidden={win.minimized}
       style={frameStyle}
       onPointerDown={onFocus}
       className={`nx-glass-window pointer-events-auto absolute flex flex-col overflow-hidden transition-[box-shadow,border-color] duration-150 ${

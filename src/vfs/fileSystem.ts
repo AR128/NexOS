@@ -5,6 +5,7 @@ import {
   setStoredValue,
 } from '../storage/indexedDb'
 import { reportAppError } from '../errorHandling'
+import { logSystemEvent } from '../utils/devLogger'
 
 export interface VfsNode {
   type: 'dir' | 'file'
@@ -195,6 +196,7 @@ export function createDirectory(tree: VfsTree, cwd: string, name: string): strin
   if (tree[parent]?.type !== 'dir') return null
   tree[target] = { type: 'dir', updatedAt: Date.now() }
   saveVfs(tree)
+  logSystemEvent('VFS', `MKDIR ${target}`)
   return target
 }
 
@@ -205,6 +207,7 @@ export function createFile(tree: VfsTree, cwd: string, name: string, content = '
   if (tree[parent]?.type !== 'dir') return null
   tree[target] = { type: 'file', content, mime, size: content.length, updatedAt: Date.now() }
   saveVfs(tree)
+  logSystemEvent('VFS', `CREATE ${target}`)
   return target
 }
 
@@ -216,6 +219,7 @@ export function writeFile(tree: VfsTree, path: string, content: string, mime?: s
   node.size = content.length
   node.updatedAt = Date.now()
   saveVfs(tree)
+  logSystemEvent('VFS', `WRITE ${path} (${content.length}B)`)
   return true
 }
 
@@ -231,6 +235,7 @@ export function removePath(tree: VfsTree, path: string, recursive = false): bool
     if (key === path || key.startsWith(prefix)) delete tree[key]
   }
   saveVfs(tree)
+  logSystemEvent('VFS', `REMOVE ${path}`)
   return true
 }
 
@@ -252,6 +257,7 @@ export function renamePath(tree: VfsTree, path: string, newName: string): string
     tree[movedKey] = renamedNode
   }
   saveVfs(tree)
+  logSystemEvent('VFS', `RENAME ${path} -> ${destination}`)
   return destination
 }
 
@@ -276,6 +282,7 @@ export function copyPath(tree: VfsTree, source: string, destinationDir: string):
     tree[copiedKey] = { ...entry, updatedAt: Date.now() }
   }
   saveVfs(tree)
+  logSystemEvent('VFS', `COPY ${source} -> ${destination}`)
   return destination
 }
 
@@ -308,6 +315,7 @@ export function movePath(
     tree[movedKey] = movedNode
   }
   saveVfs(tree)
+  logSystemEvent('VFS', `MOVE ${source} -> ${destination}`)
   return destination
 }
 
