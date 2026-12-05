@@ -8,6 +8,7 @@ import { AboutApp } from './about/AboutApp'
 import { NotepadApp } from './notepad/NotepadApp'
 import { TerminalApp } from './terminal/TerminalApp'
 import { FileExplorerApp } from './file-explorer/FileExplorerApp'
+import { BackupRestorePanel } from './settings/BackupRestorePanel'
 import {
   getDirectChildren,
   loadVfs,
@@ -29,6 +30,7 @@ interface AppContentProps {
   onToggleLabels: () => void
   onToggleDesktopIcons: () => void
   onToggleConfirmBeforeDelete: () => void
+  onEnvironmentRestored: () => Promise<void> | void
 }
 
 export function AppContent({
@@ -44,6 +46,7 @@ export function AppContent({
   onToggleLabels,
   onToggleDesktopIcons,
   onToggleConfirmBeforeDelete,
+  onEnvironmentRestored,
 }: AppContentProps) {
   switch (appId) {
     case 'about':
@@ -88,6 +91,7 @@ export function AppContent({
           onToggleDesktopIcons={onToggleDesktopIcons}
           onToggleConfirmBeforeDelete={onToggleConfirmBeforeDelete}
           onOpenApp={onOpenApp}
+          onEnvironmentRestored={onEnvironmentRestored}
         />
       )
   }
@@ -319,6 +323,7 @@ const SETTINGS_SECTIONS = [
   { id: 'personalization', label: 'Personalization', icon: 'sun' as const },
   { id: 'applications', label: 'Applications', icon: 'layers' as const },
   { id: 'storage', label: 'Storage', icon: 'folder' as const },
+  { id: 'backup', label: 'Backup & Restore', icon: 'restart' as const },
   { id: 'about', label: 'About NexOS', icon: 'nexos' as const },
 ] as const
 
@@ -379,6 +384,7 @@ function SettingsApp({
   onToggleDesktopIcons,
   onToggleConfirmBeforeDelete,
   onOpenApp,
+  onEnvironmentRestored,
 }: {
   settings: ThemeSettings
   onSetTheme: (theme: ThemeMode) => void
@@ -389,6 +395,7 @@ function SettingsApp({
   onToggleDesktopIcons: () => void
   onToggleConfirmBeforeDelete: () => void
   onOpenApp: (appId: AppId, filePath?: string) => void
+  onEnvironmentRestored: () => Promise<void> | void
 }) {
   const [section, setSection] = useState<SettingsSection>('system')
   const [storageSummary, setStorageSummary] = useState(getStorageSummary)
@@ -598,6 +605,10 @@ function SettingsApp({
               </button>
             </div>
           </div>
+        )}
+
+        {section === 'backup' && (
+          <BackupRestorePanel onEnvironmentRestored={onEnvironmentRestored} />
         )}
 
         {section === 'about' && (
