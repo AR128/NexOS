@@ -4,6 +4,7 @@ import { useClock } from '../hooks/useClock'
 import type { AccentId, AppId, ThemeMode, ThemeSettings, WallpaperPreset } from '../types/os'
 import { OsIcon } from '../components/icons/OsIcons'
 import { DialogBox } from '../components/common/DialogBox'
+import { AboutApp } from './about/AboutApp'
 import { NotepadApp } from './notepad/NotepadApp'
 import { TerminalApp } from './terminal/TerminalApp'
 import { FileExplorerApp } from './file-explorer/FileExplorerApp'
@@ -46,7 +47,7 @@ export function AppContent({
 }: AppContentProps) {
   switch (appId) {
     case 'about':
-      return <AboutApp onOpenApp={onOpenApp} />
+      return <AboutApp settings={settings} onOpenApp={onOpenApp} />
     case 'calculator':
       return <CalculatorApp />
     case 'notepad':
@@ -90,61 +91,6 @@ export function AppContent({
         />
       )
   }
-}
-
-function AboutApp({ onOpenApp }: { onOpenApp: (appId: AppId) => void }) {
-  return (
-    <div className="flex flex-col gap-5 p-6">
-      <div className="flex items-center gap-4">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--nx-surface-border)] bg-[var(--nx-surface-glass-strong)] text-[var(--nx-text-primary)]">
-          <OsIcon name="nexos" className="h-8 w-8" />
-        </div>
-        <div>
-          <h3 className="text-xl font-semibold tracking-tight">NexOS Desktop</h3>
-          <p className="text-xs text-[var(--nx-text-secondary)]">
-            Version 1.0 &middot; React 19 + TypeScript + Tailwind CSS v4
-          </p>
-        </div>
-      </div>
-
-      <p className="text-sm leading-relaxed text-[var(--nx-text-secondary)]">
-        NexOS is a modular browser desktop environment inspired by classic spatial desktop shells,
-        built cleanly with React hooks, typed registries, and translucent glass surfaces.
-      </p>
-
-      <div className="grid grid-cols-2 gap-3 text-xs">
-        <div className="rounded-xl border border-[var(--nx-surface-border)] bg-[var(--nx-surface-glass)] p-3">
-          <div className="text-[var(--nx-text-tertiary)]">Shell Architecture</div>
-          <div className="mt-1 font-medium text-[var(--nx-text-primary)]">
-            Component-Driven Windows
-          </div>
-        </div>
-        <div className="rounded-xl border border-[var(--nx-surface-border)] bg-[var(--nx-surface-glass)] p-3">
-          <div className="text-[var(--nx-text-tertiary)]">Registered Apps</div>
-          <div className="mt-1 font-medium text-[var(--nx-text-primary)]">
-            {APP_REGISTRY.length} Built-in Modules
-          </div>
-        </div>
-      </div>
-
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={() => onOpenApp('settings')}
-          className="rounded-lg bg-[var(--nx-accent)] px-3.5 py-2 text-xs font-semibold text-[var(--nx-text-on-accent)] transition-opacity hover:opacity-90"
-        >
-          Open Settings
-        </button>
-        <button
-          type="button"
-          onClick={() => onOpenApp('terminal')}
-          className="rounded-lg border border-[var(--nx-surface-border)] bg-[var(--nx-surface-glass)] px-3.5 py-2 text-xs font-medium hover:bg-[var(--nx-surface-glass-strong)]"
-        >
-          Launch Terminal
-        </button>
-      </div>
-    </div>
-  )
 }
 
 function CalculatorApp() {

@@ -46,7 +46,7 @@ export function WindowLayer({
     <div
       role="group"
       aria-label="Open application windows"
-      className="pointer-events-none absolute inset-x-0 top-9 bottom-[68px] z-[5]"
+      className="pointer-events-none absolute inset-x-0 top-9 bottom-0 z-[5]"
     >
       {windows.map((win) => (
         <AppWindow

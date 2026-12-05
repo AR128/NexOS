@@ -7,6 +7,7 @@ import {
   persistStoredValue,
 } from '../storage/indexedDb'
 import type { AccentId, ThemeMode, ThemeSettings, WallpaperPreset } from '../types/os'
+import { logSystemEvent } from '../utils/devLogger'
 
 export const THEME_SETTINGS_KEY = 'nexos:theme-settings'
 
@@ -65,19 +66,42 @@ export function useThemeSettings() {
     }
   }, [settings, isLoaded, canPersist])
 
-  const setTheme = (theme: ThemeMode) => setSettings((prev) => ({ ...prev, theme }))
-  const setAccent = (accent: AccentId) => setSettings((prev) => ({ ...prev, accent }))
-  const setWallpaper = (wallpaper: WallpaperPreset) =>
+  const setTheme = (theme: ThemeMode) => {
+    logSystemEvent('SETTINGS', `theme=${theme}`)
+    setSettings((prev) => ({ ...prev, theme }))
+  }
+  const setAccent = (accent: AccentId) => {
+    logSystemEvent('SETTINGS', `accent=${accent}`)
+    setSettings((prev) => ({ ...prev, accent }))
+  }
+  const setWallpaper = (wallpaper: WallpaperPreset) => {
+    logSystemEvent('SETTINGS', `wallpaper=${wallpaper}`)
     setSettings((prev) => ({ ...prev, wallpaper }))
+  }
   const toggleTransparency = () =>
-    setSettings((prev) => ({ ...prev, transparency: !prev.transparency }))
+    setSettings((prev) => {
+      logSystemEvent('SETTINGS', `transparency=${!prev.transparency}`)
+      return { ...prev, transparency: !prev.transparency }
+    })
   const toggleDesktopLabels = () =>
-    setSettings((prev) => ({ ...prev, showDesktopLabels: !prev.showDesktopLabels }))
+    setSettings((prev) => {
+      logSystemEvent('SETTINGS', `showDesktopLabels=${!prev.showDesktopLabels}`)
+      return { ...prev, showDesktopLabels: !prev.showDesktopLabels }
+    })
   const toggleDesktopIcons = () =>
-    setSettings((prev) => ({ ...prev, showDesktopIcons: !prev.showDesktopIcons }))
+    setSettings((prev) => {
+      logSystemEvent('SETTINGS', `showDesktopIcons=${!prev.showDesktopIcons}`)
+      return { ...prev, showDesktopIcons: !prev.showDesktopIcons }
+    })
   const toggleConfirmBeforeDelete = () =>
-    setSettings((prev) => ({ ...prev, confirmBeforeDelete: !prev.confirmBeforeDelete }))
-  const setDim = (dim: number) => setSettings((prev) => ({ ...prev, dim }))
+    setSettings((prev) => {
+      logSystemEvent('SETTINGS', `confirmBeforeDelete=${!prev.confirmBeforeDelete}`)
+      return { ...prev, confirmBeforeDelete: !prev.confirmBeforeDelete }
+    })
+  const setDim = (dim: number) => {
+    logSystemEvent('SETTINGS', `dim=${dim}`)
+    setSettings((prev) => ({ ...prev, dim }))
+  }
 
   return {
     settings,

@@ -4,6 +4,7 @@ import '@xterm/xterm/css/xterm.css'
 import { useEffect, useRef } from 'react'
 import { getErrorMessage, reportAppError } from '../../errorHandling'
 import type { AppId, ThemeMode, ThemeSettings, WallpaperPreset } from '../../types/os'
+import { logSystemEvent } from '../../utils/devLogger'
 import type { ShellResult } from './shellEngine'
 import {
   executeShellCommand,
@@ -122,7 +123,32 @@ export function TerminalApp({
       }
     }
 
-    term.writeln('\x1b[96mNexOS Terminal\x1b[0m \x1b[90m(xterm.js)\x1b[0m — type \x1b[32mhelp\x1b[0m or \x1b[32mneofetch\x1b[0m')
+    const runCommand = (cmd: string) => {
+      const props = latestPropsRef.current
+      return executeShellCommand(
+        cmd,
+        {
+          cwd,
+          history,
+          settings: props.settings,
+          onSetTheme: props.onSetTheme,
+          onSetWallpaper: props.onSetWallpaper,
+          onOpenApp: props.onOpenApp,
+          onCloseTerminal: props.onCloseTerminal,
+        },
+        vfsTree,
+      )
+    }
+
+    try {
+      const introResult = runCommand('neofetch')
+      for (const outLine of introResult.output) {
+        term.writeln(outLine)
+      }
+    } catch (error) {
+      reportAppError(error, 'Terminal startup banner')
+    }
+    term.writeln('\x1b[90mType \x1b[32mhelp\x1b[90m to list available commands.\x1b[0m')
     renderPrompt()
 
     const handleCommand = () => {
@@ -130,27 +156,15 @@ export function TerminalApp({
       term.write('\r\n')
       if (cmd.trim()) {
         history.push(cmd)
+        logSystemEvent('SHELL', `EXEC "${cmd.trim()}"`, { cwd })
       }
       historyIndex = -1
       line = ''
       cursor = 0
 
-      const props = latestPropsRef.current
       let result: ShellResult
       try {
-        result = executeShellCommand(
-          cmd,
-          {
-            cwd,
-            history,
-            settings: props.settings,
-            onSetTheme: props.onSetTheme,
-            onSetWallpaper: props.onSetWallpaper,
-            onOpenApp: props.onOpenApp,
-            onCloseTerminal: props.onCloseTerminal,
-          },
-          vfsTree,
-        )
+        result = runCommand(cmd)
       } catch (error) {
         reportAppError(error, 'Terminal command')
         term.writeln(`\x1b[31mCommand failed: ${getErrorMessage(error)}\x1b[0m`)
@@ -271,15 +285,23 @@ export function TerminalApp({
 
     let resizeObserver: ResizeObserver | null = null
     let resizeFailureReported = false
+    let fitFrameId: number | null = null
     try {
       resizeObserver = new ResizeObserver(() => {
-        try {
-          fitAddon.fit()
-          resizeFailureReported = false
-        } catch (error) {
-          if (!resizeFailureReported) reportAppError(error, 'Terminal resize')
-          resizeFailureReported = true
+        if (fitFrameId !== null) {
+          window.cancelAnimationFrame(fitFrameId)
         }
+        fitFrameId = window.requestAnimationFrame(() => {
+          fitFrameId = null
+          if (host.clientWidth === 0 || host.clientHeight === 0) return
+          try {
+            fitAddon.fit()
+            resizeFailureReported = false
+          } catch (error) {
+            if (!resizeFailureReported) reportAppError(error, 'Terminal resize')
+            resizeFailureReported = true
+          }
+        })
       })
       resizeObserver.observe(host)
     } catch (error) {
@@ -287,6 +309,9 @@ export function TerminalApp({
     }
 
     return () => {
+      if (fitFrameId !== null) {
+        window.cancelAnimationFrame(fitFrameId)
+      }
       resizeObserver?.disconnect()
       dataDisposable.dispose()
       term.dispose()

@@ -8,6 +8,9 @@ import { Taskbar } from './components/taskbar/Taskbar'
 import { TopBar } from './components/taskbar/TopBar'
 import { WindowLayer } from './components/windows/WindowLayer'
 import { APP_REGISTRY, INITIAL_NOTIFICATIONS, WALLPAPER_PRESETS } from './data/apps'
+import { useDesktopLayout } from './hooks/useDesktopLayout'
+import { useDockPinned } from './hooks/useDockPinned'
+import { useSessionGuard } from './hooks/useSessionGuard'
 import { useThemeSettings } from './hooks/useThemeSettings'
 import { useWindowManager } from './hooks/useWindowManager'
 import { notifyStoredValueChanged, getStoredValue, setStoredValue } from './storage/indexedDb'
@@ -38,6 +41,83 @@ function isNotificationList(value: unknown): value is NotificationItem[] {
 }
 
 export default function App() {
+  const { status, waitStatus, requestTakeover, reloadHere } = useSessionGuard()
+
+  if (status === 'active') {
+    return <DesktopShell />
+  }
+
+  return (
+    <main className="relative flex h-screen w-screen items-center justify-center overflow-hidden bg-[var(--nx-bg-base)] px-4 text-[var(--nx-text-primary)]">
+      <DesktopWallpaper preset="emerald" dim={0.25} />
+      <div className="nx-glass-panel relative z-10 flex w-full max-w-md flex-col items-center gap-4 rounded-2xl p-8 text-center">
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--nx-surface-border)] bg-[var(--nx-surface-glass-strong)]">
+          <OsIcon name="nexos" className="h-8 w-8" />
+        </div>
+
+        {status === 'checking' && (
+          <>
+            <h1 className="text-lg font-semibold">Starting NexOS...</h1>
+            <p className="text-xs text-[var(--nx-text-secondary)]">
+              Checking for active NexOS sessions.
+            </p>
+          </>
+        )}
+
+        {status === 'nested' && (
+          <>
+            <h1 className="text-lg font-semibold">NexOS is already running</h1>
+            <p className="text-xs leading-relaxed text-[var(--nx-text-secondary)]">
+              NexOS cannot run inside another NexOS frame because two copies would overwrite the
+              same files and settings.
+            </p>
+          </>
+        )}
+
+        {status === 'blocked' && (
+          <>
+            <h1 className="text-lg font-semibold">NexOS is open in another tab or window</h1>
+            <p className="text-xs leading-relaxed text-[var(--nx-text-secondary)]">
+              NexOS runs in one tab or window at a time so multiple copies never overwrite your
+              files, layout, or settings. Close the other window, or switch your session here.
+            </p>
+            {waitStatus === 'requested' ? (
+              <p className="text-xs font-medium text-[var(--nx-accent-strong)]">
+                Switching NexOS session to this window...
+              </p>
+            ) : (
+              <button
+                type="button"
+                onClick={requestTakeover}
+                className="mt-1 rounded-xl bg-[var(--nx-accent)] px-5 py-2.5 text-xs font-semibold text-[var(--nx-text-on-accent)] transition-opacity hover:opacity-90"
+              >
+                Use NexOS here
+              </button>
+            )}
+          </>
+        )}
+
+        {status === 'moved' && (
+          <>
+            <h1 className="text-lg font-semibold">NexOS moved to another tab or window</h1>
+            <p className="text-xs leading-relaxed text-[var(--nx-text-secondary)]">
+              This window has been paused so multiple copies cannot overwrite your saved data.
+            </p>
+            <button
+              type="button"
+              onClick={reloadHere}
+              className="mt-1 rounded-xl bg-[var(--nx-accent)] px-5 py-2.5 text-xs font-semibold text-[var(--nx-text-on-accent)] transition-opacity hover:opacity-90"
+            >
+              Use NexOS here
+            </button>
+          </>
+        )}
+      </div>
+    </main>
+  )
+}
+
+function DesktopShell() {
   const {
     settings,
     isLoaded: themeSettingsLoaded,
@@ -64,6 +144,19 @@ export default function App() {
     resizeWindow,
     closeWindow,
   } = useWindowManager()
+
+  const {
+    layout: desktopLayout,
+    updatePositions: updateDesktopPositions,
+    resetLayout: resetDesktopLayout,
+  } = useDesktopLayout()
+
+  const {
+    pinnedIds: dockPinnedIds,
+    togglePinApp: togglePinToDock,
+    reorderPinnedApp: reorderDockPinnedApp,
+    resetPinned: resetDockPinned,
+  } = useDockPinned()
 
   const [startMenuOpen, setStartMenuOpen] = useState(false)
   const [activeTrayPanel, setActiveTrayPanel] = useState<TrayPanelId>(null)
@@ -168,6 +261,9 @@ export default function App() {
       setErrorToast({ ...detail, id })
     }
     const handleRuntimeError = (event: ErrorEvent) => {
+      if (!event.error && event.message?.startsWith('ResizeObserver loop')) {
+        return
+      }
       if (event.error || event.message) {
         reportAppError(event.error ?? event.message, 'Runtime')
       }
@@ -305,6 +401,11 @@ export default function App() {
       <DesktopGrid
         showLabels={settings.showDesktopLabels}
         showIcons={settings.showDesktopIcons}
+        layout={desktopLayout}
+        dockPinnedIds={dockPinnedIds}
+        onUpdateLayout={updateDesktopPositions}
+        onResetLayout={resetDesktopLayout}
+        onTogglePinApp={togglePinToDock}
         onOpenApp={openApp}
         onToggleLabels={toggleDesktopLabels}
         onToggleTheme={() => setTheme(settings.theme === 'dark' ? 'light' : 'dark')}
@@ -334,16 +435,25 @@ export default function App() {
       <StartMenu
         open={startMenuOpen}
         recentAppIds={recentAppIds}
+        dockPinnedIds={dockPinnedIds}
+        onTogglePinApp={togglePinToDock}
         onClose={() => setStartMenuOpen(false)}
         onOpenApp={openApp}
         onPowerAction={handlePowerAction}
       />
 
       <Taskbar
+        pinnedIds={dockPinnedIds}
         windows={windows}
         activeWindowId={activeWindowId}
+        hasMaximizedWindow={windows.some((w) => w.maximized && !w.minimized)}
         onOpenApp={openApp}
         onSelectTaskbarWindow={toggleTaskbarWindow}
+        onMinimizeWindow={minimizeWindow}
+        onCloseWindow={closeWindow}
+        onTogglePinApp={togglePinToDock}
+        onReorderPinnedApp={reorderDockPinnedApp}
+        onResetPinned={resetDockPinned}
       />
 
       {errorToast && (
