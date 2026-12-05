@@ -1,0 +1,102 @@
+export type AppId =
+  | 'about'
+  | 'calculator'
+  | 'notes'
+  | 'file-explorer'
+  | 'terminal'
+  | 'calendar'
+  | 'clock'
+  | 'recycle-bin'
+  | 'settings'
+
+export type IconName =
+  | 'nexos'
+  | 'calculator'
+  | 'notes'
+  | 'folder'
+  | 'terminal'
+  | 'calendar'
+  | 'clock'
+  | 'trash'
+  | 'gear'
+  | 'sliders'
+  | 'bell'
+  | 'bell-off'
+  | 'sun'
+  | 'moon'
+  | 'search'
+  | 'power'
+  | 'restart'
+  | 'layers'
+  | 'eye'
+  | 'check'
+
+export type WallpaperPreset = 'emerald' | 'nebula' | 'ocean' | 'sunset' | 'graphite'
+
+export type ThemeMode = 'dark' | 'light'
+
+export type AccentId = 'teal' | 'violet' | 'sky' | 'amber' | 'rose'
+
+export interface AccentPreset {
+  id: AccentId
+  label: string
+  primaryDark: string
+  strongDark: string
+  primaryLight: string
+  strongLight: string
+  textOnAccentDark: string
+  textOnAccentLight: string
+}
+
+export interface AppDefinition {
+  id: AppId
+  name: string
+  icon: IconName
+  tint: string
+  description: string
+  category: 'System' | 'Productivity' | 'Utilities' | 'Internet' | 'Development'
+  pinned?: boolean
+  defaultSize: { width: number; height: number }
+  desktopPosition?: { col: number; row: number }
+}
+
+export interface WindowInstance {
+  id: string
+  appId: AppId
+  title: string
+  icon: IconName
+  x: number
+  y: number
+  width: number
+  height: number
+  minimized: boolean
+  maximized: boolean
+  zIndex: number
+}
+
+export interface NotificationItem {
+  id: string
+  appId: AppId
+  title: string
+  message: string
+  timeLabel: string
+  unread: boolean
+}
+
+export interface ThemeSettings {
+  theme: ThemeMode
+  accent: AccentId
+  wallpaper: WallpaperPreset
+  transparency: boolean
+  showDesktopLabels: boolean
+  dim: number
+}
+
+export interface ContextMenuItem {
+  id: string
+  label: string
+  shortcut?: string
+  disabled?: boolean
+  separatorBefore?: boolean
+  onSelect: () => void
+}

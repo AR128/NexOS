@@ -1,0 +1,175 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --nx-bg-base: #0d131c;
+  --nx-bg-deep: #151e2c;
+  --nx-surface-glass: rgba(255, 255, 255, 0.06);
+  --nx-surface-glass-strong: rgba(255, 255, 255, 0.12);
+  --nx-surface-border: rgba(255, 255, 255, 0.12);
+  --nx-surface-border-strong: rgba(255, 255, 255, 0.22);
+
+  --nx-panel-bg: rgba(20, 26, 38, 0.72);
+  --nx-panel-bg-solid: #141a26;
+  --nx-taskbar-bg: rgba(18, 24, 34, 0.62);
+  --nx-taskbar-bg-solid: #121822;
+  --nx-window-bg: rgba(20, 26, 38, 0.78);
+  --nx-window-bg-solid: #141a26;
+  --nx-inset-bg: rgba(8, 12, 20, 0.45);
+
+  --nx-text-primary: #eef2f7;
+  --nx-text-secondary: #a4b0c2;
+  --nx-text-tertiary: #79869b;
+
+  --nx-accent: #38bdf8;
+  --nx-accent-strong: #7dd3fc;
+  --nx-accent-secondary: #2dd4bf;
+  --nx-text-on-accent: #07131e;
+
+  --nx-blur: 20px;
+  --nx-blur-strong: 28px;
+  --nx-icon-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+  --nx-window-shadow: 0 18px 48px rgba(0, 0, 0, 0.42);
+  --nx-dim-color: #000000;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --nx-bg-base: #dde5ef;
+  --nx-bg-deep: #ccd8e8;
+  --nx-surface-glass: rgba(15, 23, 42, 0.05);
+  --nx-surface-glass-strong: rgba(15, 23, 42, 0.09);
+  --nx-surface-border: rgba(15, 23, 42, 0.12);
+  --nx-surface-border-strong: rgba(15, 23, 42, 0.2);
+
+  --nx-panel-bg: rgba(248, 250, 252, 0.78);
+  --nx-panel-bg-solid: #f8fafc;
+  --nx-taskbar-bg: rgba(245, 248, 252, 0.74);
+  --nx-taskbar-bg-solid: #f1f5f9;
+  --nx-window-bg: rgba(250, 252, 255, 0.84);
+  --nx-window-bg-solid: #fafcff;
+  --nx-inset-bg: rgba(255, 255, 255, 0.72);
+
+  --nx-text-primary: #0f172a;
+  --nx-text-secondary: #475569;
+  --nx-text-tertiary: #64748b;
+
+  --nx-accent: #0284c7;
+  --nx-accent-strong: #0369a1;
+  --nx-accent-secondary: #0d9488;
+  --nx-text-on-accent: #ffffff;
+
+  --nx-blur: 20px;
+  --nx-blur-strong: 28px;
+  --nx-icon-shadow: 0 1px 2px rgba(255, 255, 255, 0.9);
+  --nx-window-shadow: 0 16px 40px rgba(15, 23, 42, 0.15);
+  --nx-dim-color: #ffffff;
+}
+
+:root[data-transparency="off"] {
+  --nx-blur: 0px;
+  --nx-blur-strong: 0px;
+  --nx-panel-bg: var(--nx-panel-bg-solid);
+  --nx-taskbar-bg: var(--nx-taskbar-bg-solid);
+  --nx-window-bg: var(--nx-window-bg-solid);
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  color: var(--nx-text-primary);
+  background: var(--nx-bg-base);
+}
+
+/* ---- Calm Desktop Wallpapers ---- */
+.nx-wallpaper-emerald {
+  background:
+    radial-gradient(ellipse at 25% 20%, rgba(45, 212, 191, 0.16), transparent 55%),
+    radial-gradient(ellipse at 80% 75%, rgba(56, 189, 248, 0.15), transparent 55%),
+    linear-gradient(155deg, #101c28 0%, #0d1520 55%, #0a1018 100%);
+}
+
+[data-theme="light"] .nx-wallpaper-emerald {
+  background:
+    radial-gradient(ellipse at 25% 20%, rgba(45, 212, 191, 0.2), transparent 55%),
+    radial-gradient(ellipse at 80% 75%, rgba(56, 189, 248, 0.18), transparent 55%),
+    linear-gradient(155deg, #e2edf5 0%, #d5e3ef 100%);
+}
+
+.nx-wallpaper-nebula {
+  background:
+    radial-gradient(ellipse at 70% 25%, rgba(168, 85, 247, 0.2), transparent 55%),
+    radial-gradient(ellipse at 25% 75%, rgba(59, 130, 246, 0.18), transparent 55%),
+    linear-gradient(175deg, var(--nx-bg-deep) 0%, var(--nx-bg-base) 100%);
+}
+
+.nx-wallpaper-ocean {
+  background:
+    radial-gradient(ellipse at 20% 30%, rgba(14, 165, 233, 0.22), transparent 55%),
+    radial-gradient(ellipse at 80% 70%, rgba(20, 184, 166, 0.18), transparent 55%),
+    linear-gradient(170deg, var(--nx-bg-deep) 0%, var(--nx-bg-base) 100%);
+}
+
+.nx-wallpaper-sunset {
+  background:
+    radial-gradient(ellipse at 50% 105%, rgba(251, 146, 60, 0.25), transparent 58%),
+    radial-gradient(ellipse at 20% 85%, rgba(244, 63, 94, 0.18), transparent 52%),
+    linear-gradient(180deg, var(--nx-bg-base) 0%, var(--nx-bg-deep) 100%);
+}
+
+.nx-wallpaper-graphite {
+  background: linear-gradient(180deg, var(--nx-bg-deep) 0%, var(--nx-bg-base) 100%);
+}
+
+/* ---- Subtle Glass Surfaces ---- */
+.nx-glass-panel {
+  background: var(--nx-panel-bg);
+  border: 1px solid var(--nx-surface-border);
+  backdrop-filter: blur(var(--nx-blur-strong));
+  -webkit-backdrop-filter: blur(var(--nx-blur-strong));
+  box-shadow: var(--nx-window-shadow);
+}
+
+.nx-glass-topbar {
+  background: var(--nx-taskbar-bg);
+  border-bottom: 1px solid var(--nx-surface-border);
+  backdrop-filter: blur(var(--nx-blur));
+  -webkit-backdrop-filter: blur(var(--nx-blur));
+}
+
+.nx-glass-dock {
+  background: var(--nx-taskbar-bg);
+  border: 1px solid var(--nx-surface-border);
+  backdrop-filter: blur(var(--nx-blur-strong));
+  -webkit-backdrop-filter: blur(var(--nx-blur-strong));
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+}
+
+.nx-glass-window {
+  background: var(--nx-window-bg);
+  border: 1px solid var(--nx-surface-border);
+  backdrop-filter: blur(var(--nx-blur-strong));
+  -webkit-backdrop-filter: blur(var(--nx-blur-strong));
+  box-shadow: var(--nx-window-shadow);
+}
+
+.nx-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.nx-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.nx-scroll::-webkit-scrollbar-thumb {
+  background: var(--nx-surface-border-strong);
+  border-radius: 999px;
+}
