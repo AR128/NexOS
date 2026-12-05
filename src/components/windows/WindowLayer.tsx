@@ -21,6 +21,7 @@ interface WindowLayerProps {
   onToggleLabels: () => void
   onToggleDesktopIcons: () => void
   onToggleConfirmBeforeDelete: () => void
+  onEnvironmentRestored: () => Promise<void> | void
 }
 
 export function WindowLayer({
@@ -41,6 +42,7 @@ export function WindowLayer({
   onToggleLabels,
   onToggleDesktopIcons,
   onToggleConfirmBeforeDelete,
+  onEnvironmentRestored,
 }: WindowLayerProps) {
   return (
     <div
@@ -74,6 +76,7 @@ export function WindowLayer({
               onToggleLabels={onToggleLabels}
               onToggleDesktopIcons={onToggleDesktopIcons}
               onToggleConfirmBeforeDelete={onToggleConfirmBeforeDelete}
+              onEnvironmentRestored={onEnvironmentRestored}
             />
           </ErrorBoundary>
         </AppWindow>

@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 import { DESKTOP_APPS } from '../../data/apps'
-import type { AppDefinition, AppId, ContextMenuItem } from '../../types/os'
+import type { AppDefinition, AppId, ContextMenuItem, DesktopLayoutSettings } from '../../types/os'
 import { ContextMenu } from '../common/ContextMenu'
 import { DesktopIcon } from './DesktopIcon'
 
 interface DesktopGridProps {
   showLabels: boolean
   showIcons: boolean
+  desktopLayout?: DesktopLayoutSettings
   onOpenApp: (appId: AppId) => void
   onToggleLabels: () => void
   onToggleTheme: () => void
@@ -27,6 +28,7 @@ const GRID_INSET = 22
 export function DesktopGrid({
   showLabels,
   showIcons,
+  desktopLayout,
   onOpenApp,
   onToggleLabels,
   onToggleTheme,
@@ -59,8 +61,9 @@ export function DesktopGrid({
 
     const colRowOffsets = new Map<number, number>()
     return DESKTOP_APPS.map((app) => {
-      const baseCol = app.desktopPosition?.col ?? 0
-      const baseRow = app.desktopPosition?.row ?? 0
+      const override = desktopLayout?.iconPositions?.[app.id]
+      const baseCol = override?.col ?? app.desktopPosition?.col ?? 0
+      const baseRow = override?.row ?? app.desktopPosition?.row ?? 0
 
       let col = baseCol
       let row = baseRow
@@ -81,7 +84,7 @@ export function DesktopGrid({
 
       return { app, right, top, left }
     })
-  }, [viewportSize])
+  }, [viewportSize, desktopLayout])
 
   const handleSelectIcon = (appId: AppId, multi: boolean) => {
     setContextMenu(null)
