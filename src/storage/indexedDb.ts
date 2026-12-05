@@ -119,6 +119,21 @@ export async function setStoredValue<T>(key: string, value: T): Promise<void> {
   })
 }
 
+export async function setStoredValues(entries: Array<{ key: string; value: unknown }>): Promise<void> {
+  if (entries.length === 0) return
+  const database = await openDatabase()
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(OBJECT_STORE, 'readwrite')
+    const store = transaction.objectStore(OBJECT_STORE)
+    for (const { key, value } of entries) {
+      store.put(value, key)
+    }
+    transaction.oncomplete = () => resolve()
+    transaction.onerror = () => reject(transaction.error ?? new Error('Unable to write values to IndexedDB.'))
+    transaction.onabort = () => reject(transaction.error ?? new Error('Writing values to IndexedDB was aborted.'))
+  })
+}
+
 export function persistStoredValue<T>(key: string, value: T, onSaved?: () => void): void {
   void setStoredValue(key, value)
     .then(() => onSaved?.())

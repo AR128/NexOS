@@ -11,8 +11,14 @@ import { APP_REGISTRY, INITIAL_NOTIFICATIONS, WALLPAPER_PRESETS } from './data/a
 import { useThemeSettings } from './hooks/useThemeSettings'
 import { useWindowManager } from './hooks/useWindowManager'
 import { notifyStoredValueChanged, getStoredValue, setStoredValue } from './storage/indexedDb'
-import { initializeVfs } from './vfs/fileSystem'
-import type { NotificationItem } from './types/os'
+import {
+  getDefaultDesktopLayout,
+  getDefaultTaskbarSettings,
+  loadDesktopLayout,
+  loadTaskbarSettings,
+} from './storage/shellSettings'
+import { initializeVfs, refreshVfs } from './vfs/fileSystem'
+import type { DesktopLayoutSettings, NotificationItem, TaskbarSettings } from './types/os'
 import { APP_ERROR_EVENT, reportAppError, type AppErrorDetail } from './errorHandling'
 
 type PowerState = 'running' | 'restarting' | 'shutdown'
@@ -49,6 +55,7 @@ export default function App() {
     toggleDesktopIcons,
     toggleConfirmBeforeDelete,
     setDim,
+    reloadThemeSettings,
   } = useThemeSettings()
 
   const {
@@ -63,6 +70,7 @@ export default function App() {
     moveWindow,
     resizeWindow,
     closeWindow,
+    reloadWindowLayout,
   } = useWindowManager()
 
   const [startMenuOpen, setStartMenuOpen] = useState(false)
@@ -72,6 +80,8 @@ export default function App() {
   const [errorToast, setErrorToast] = useState<(AppErrorDetail & { id: string }) | null>(null)
   const [powerState, setPowerState] = useState<PowerState>('running')
   const [vfsReady, setVfsReady] = useState(false)
+  const [desktopLayout, setDesktopLayout] = useState<DesktopLayoutSettings>(getDefaultDesktopLayout)
+  const [taskbarSettings, setTaskbarSettings] = useState<TaskbarSettings>(getDefaultTaskbarSettings)
   const errorCounter = useRef(0)
   const pendingNotifications = useRef<NotificationItem[]>([])
   const notificationsRef = useRef<NotificationItem[]>([])
@@ -135,9 +145,16 @@ export default function App() {
 
   useEffect(() => {
     let active = true
-    void initializeVfs()
-      .then(() => {
-        if (active) setVfsReady(true)
+    void Promise.all([
+      initializeVfs(),
+      loadDesktopLayout(),
+      loadTaskbarSettings(),
+    ])
+      .then(([, loadedDesktop, loadedTaskbar]) => {
+        if (!active) return
+        setDesktopLayout(loadedDesktop)
+        setTaskbarSettings(loadedTaskbar)
+        setVfsReady(true)
       })
       .catch((error: unknown) => {
         if (active) setVfsReady(true)
@@ -220,6 +237,20 @@ export default function App() {
       setPowerState('shutdown')
     }
   }, [])
+
+  const handleEnvironmentRestored = useCallback(async () => {
+    setStartMenuOpen(false)
+    setActiveTrayPanel(null)
+    setPowerState('restarting')
+    await Promise.all([
+      refreshVfs(),
+      reloadThemeSettings(),
+      reloadWindowLayout(),
+      loadDesktopLayout().then(setDesktopLayout),
+      loadTaskbarSettings().then(setTaskbarSettings),
+    ])
+    window.setTimeout(() => setPowerState('running'), 650)
+  }, [reloadThemeSettings, reloadWindowLayout])
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -305,6 +336,7 @@ export default function App() {
       <DesktopGrid
         showLabels={settings.showDesktopLabels}
         showIcons={settings.showDesktopIcons}
+        desktopLayout={desktopLayout}
         onOpenApp={openApp}
         onToggleLabels={toggleDesktopLabels}
         onToggleTheme={() => setTheme(settings.theme === 'dark' ? 'light' : 'dark')}
@@ -329,6 +361,7 @@ export default function App() {
         onToggleLabels={toggleDesktopLabels}
         onToggleDesktopIcons={toggleDesktopIcons}
         onToggleConfirmBeforeDelete={toggleConfirmBeforeDelete}
+        onEnvironmentRestored={handleEnvironmentRestored}
       />
 
       <StartMenu
@@ -342,6 +375,7 @@ export default function App() {
       <Taskbar
         windows={windows}
         activeWindowId={activeWindowId}
+        pinnedAppIds={taskbarSettings.pinnedAppIds}
         onOpenApp={openApp}
         onSelectTaskbarWindow={toggleTaskbarWindow}
       />

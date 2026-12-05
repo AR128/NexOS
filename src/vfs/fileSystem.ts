@@ -1,7 +1,6 @@
 import {
   getStoredValue,
   notifyStoredValueChanged,
-  persistStoredValue,
   setStoredValue,
 } from '../storage/indexedDb'
 import { reportAppError } from '../errorHandling'
@@ -23,8 +22,9 @@ export const TRASH_DIR = '/home/nexos/.Trash'
 
 let vfsCache: VfsTree = createInitialVfs()
 let initialization: Promise<void> | null = null
+let pendingWrite: Promise<void> = Promise.resolve()
 
-function isVfsTree(value: unknown): value is VfsTree {
+export function isVfsTree(value: unknown): value is VfsTree {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const tree = value as Record<string, unknown>
   const root = tree['/']
@@ -170,7 +170,44 @@ export async function refreshVfs(): Promise<VfsTree> {
 
 export function saveVfs(tree: VfsTree): void {
   vfsCache = tree
-  persistStoredValue(VFS_STORAGE_KEY, tree, () => notifyStoredValueChanged(VFS_STORAGE_KEY))
+  const snapshot = cloneVfsTree(tree)
+  pendingWrite = pendingWrite
+    .catch(() => undefined)
+    .then(() => setStoredValue(VFS_STORAGE_KEY, snapshot))
+    .then(() => {
+      notifyStoredValueChanged(VFS_STORAGE_KEY)
+    })
+    .catch((error: unknown) => {
+      reportAppError(error, 'Browser storage')
+    })
+}
+
+export function cloneVfsTree(tree: VfsTree): VfsTree {
+  const copy: VfsTree = {}
+  for (const [path, node] of Object.entries(tree)) {
+    copy[path] = { ...node }
+  }
+  return copy
+}
+
+export async function waitForPendingVfsWrites(): Promise<void> {
+  await pendingWrite
+}
+
+export async function captureVfsSnapshot(): Promise<VfsTree> {
+  await waitForPendingVfsWrites()
+  return cloneVfsTree(vfsCache)
+}
+
+export async function replaceVfs(tree: VfsTree): Promise<void> {
+  if (!isVfsTree(tree)) {
+    throw new Error('Cannot replace filesystem with an invalid VFS tree.')
+  }
+  await waitForPendingVfsWrites()
+  const copy = cloneVfsTree(tree)
+  await setStoredValue(VFS_STORAGE_KEY, copy)
+  vfsCache = copy
+  notifyStoredValueChanged(VFS_STORAGE_KEY)
 }
 
 export function getDirectChildren(tree: VfsTree, dirPath: string): Array<{ name: string; path: string; node: VfsNode }> {

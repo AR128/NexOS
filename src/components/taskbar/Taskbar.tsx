@@ -1,27 +1,28 @@
 import { APP_REGISTRY } from '../../data/apps'
+import { DEFAULT_PINNED_DOCK_IDS } from '../../storage/shellSettings'
 import type { AppId, WindowInstance } from '../../types/os'
 import { OsIcon } from '../icons/OsIcons'
 
 interface DockProps {
   windows: WindowInstance[]
   activeWindowId: string | null
+  pinnedAppIds?: AppId[]
   onOpenApp: (appId: AppId) => void
   onSelectTaskbarWindow: (windowId: string) => void
 }
 
-const DOCK_PINNED_IDS: AppId[] = ['terminal', 'file-explorer', 'notepad', 'calculator', 'calendar', 'settings']
-
 export function Taskbar({
   windows,
   activeWindowId,
+  pinnedAppIds = DEFAULT_PINNED_DOCK_IDS,
   onOpenApp,
   onSelectTaskbarWindow,
 }: DockProps) {
-  const pinnedDockApps = DOCK_PINNED_IDS.map((id) =>
+  const pinnedDockApps = pinnedAppIds.map((id) =>
     APP_REGISTRY.find((app) => app.id === id),
   ).filter((app): app is NonNullable<typeof app> => Boolean(app))
 
-  const extraOpenWindows = windows.filter((w) => !DOCK_PINNED_IDS.includes(w.appId))
+  const extraOpenWindows = windows.filter((w) => !pinnedAppIds.includes(w.appId))
 
   return (
     <div className="pointer-events-none relative z-20 mb-2.5 flex shrink-0 justify-center px-4">

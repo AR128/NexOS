@@ -1,12 +1,95 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { APP_REGISTRY } from '../data/apps'
-import type { AppId, WindowInstance } from '../types/os'
+import { getStoredValue, notifyStoredValueChanged, persistStoredValue } from '../storage/indexedDb'
+import { WINDOW_LAYOUT_KEY } from '../storage/shellSettings'
+import type { AppId, WindowInstance, WindowLayoutState } from '../types/os'
+
+const DEFAULT_RECENT_APPS: AppId[] = ['terminal', 'file-explorer', 'notepad']
+
+function sanitizeWindowLayout(raw: unknown): WindowLayoutState {
+  if (!raw || typeof raw !== 'object') {
+    return { windows: [], activeWindowId: null, recentAppIds: DEFAULT_RECENT_APPS }
+  }
+  const obj = raw as Record<string, unknown>
+  const windows = Array.isArray(obj.windows)
+    ? obj.windows.filter((w): w is WindowInstance => {
+        if (!w || typeof w !== 'object') return false
+        const win = w as Record<string, unknown>
+        return (
+          typeof win.id === 'string' &&
+          typeof win.appId === 'string' &&
+          APP_REGISTRY.some((app) => app.id === win.appId) &&
+          typeof win.title === 'string' &&
+          typeof win.x === 'number' &&
+          typeof win.y === 'number' &&
+          typeof win.width === 'number' &&
+          typeof win.height === 'number' &&
+          typeof win.minimized === 'boolean' &&
+          typeof win.maximized === 'boolean' &&
+          typeof win.zIndex === 'number'
+        )
+      })
+    : []
+  const activeWindowId =
+    typeof obj.activeWindowId === 'string' && windows.some((w) => w.id === obj.activeWindowId)
+      ? obj.activeWindowId
+      : null
+  const recentAppIds = Array.isArray(obj.recentAppIds)
+    ? obj.recentAppIds.filter((id): id is AppId => APP_REGISTRY.some((app) => app.id === id))
+    : DEFAULT_RECENT_APPS
+  return {
+    windows,
+    activeWindowId,
+    recentAppIds: recentAppIds.length > 0 ? recentAppIds : DEFAULT_RECENT_APPS,
+  }
+}
 
 export function useWindowManager() {
   const [windows, setWindows] = useState<WindowInstance[]>([])
   const [activeWindowId, setActiveWindowId] = useState<string | null>(null)
-  const [recentAppIds, setRecentAppIds] = useState<AppId[]>(['terminal', 'file-explorer', 'notepad'])
+  const [recentAppIds, setRecentAppIds] = useState<AppId[]>(DEFAULT_RECENT_APPS)
+  const [layoutLoaded, setLayoutLoaded] = useState(false)
   const zCounterRef = useRef(20)
+
+  const reloadWindowLayout = useCallback(async () => {
+    const stored = await getStoredValue<unknown>(WINDOW_LAYOUT_KEY)
+    const layout = sanitizeWindowLayout(stored)
+    const maxZ = layout.windows.reduce((max, w) => Math.max(max, w.zIndex), 20)
+    zCounterRef.current = maxZ
+    setWindows(layout.windows)
+    setActiveWindowId(layout.activeWindowId)
+    setRecentAppIds(layout.recentAppIds)
+    setLayoutLoaded(true)
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    void getStoredValue<unknown>(WINDOW_LAYOUT_KEY)
+      .then((stored) => {
+        if (!active) return
+        const layout = sanitizeWindowLayout(stored)
+        const maxZ = layout.windows.reduce((max, w) => Math.max(max, w.zIndex), 20)
+        zCounterRef.current = maxZ
+        setWindows(layout.windows)
+        setActiveWindowId(layout.activeWindowId)
+        setRecentAppIds(layout.recentAppIds)
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setLayoutLoaded(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!layoutLoaded) return
+    const layout: WindowLayoutState = { windows, activeWindowId, recentAppIds }
+    persistStoredValue(WINDOW_LAYOUT_KEY, layout, () =>
+      notifyStoredValueChanged(WINDOW_LAYOUT_KEY),
+    )
+  }, [windows, activeWindowId, recentAppIds, layoutLoaded])
 
   const openApp = useCallback((appId: AppId, filePath?: string) => {
     const app = APP_REGISTRY.find((item) => item.id === appId)
@@ -134,5 +217,6 @@ export function useWindowManager() {
     moveWindow,
     resizeWindow,
     closeWindow,
+    reloadWindowLayout,
   }
 }
