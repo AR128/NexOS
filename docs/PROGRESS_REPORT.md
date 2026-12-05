@@ -27,18 +27,18 @@ NexOS has been built from the Vite + React + Tailwind starter into a working bro
 - **Top Menu Bar (`src/components/taskbar/TopBar.tsx`, `SystemTray.tsx`):**
   - Compact `36px` translucent glass bar (`nx-glass-topbar`) containing the **NexOS** launcher trigger, active window/desktop title, date & time button, Notification Center bell (with Do Not Disturb toggle and unread indicator), and Quick Settings trigger.
 - **Open Desktop Canvas (`src/components/desktop/DesktopGrid.tsx`, `DesktopIcon.tsx`, `DesktopWallpaper.tsx`):**
-  - Clean gradient wallpaper canvas with right-aligned, borderless desktop icons (`About NexOS`, `Calculator`, `Notes`, `File Explorer`, `Terminal`, `Calendar`, `Clock`, `Recycle Bin`).
+  - Clean gradient wallpaper canvas with right-aligned, borderless desktop icons (`About NexOS`, `Calculator`, `Notepad`, `File Explorer`, `Terminal`, `Calendar`, `Clock`, `Recycle Bin`).
   - Supports single-click selection, `Ctrl`/`Cmd` multi-select, marquee drag-selection, double-click or `Enter` launch, and desktop/icon right-click context menus (`ContextMenu.tsx`).
 - **Centered Bottom Dock (`src/components/taskbar/Taskbar.tsx`):**
-  - Compact floating glass dock (`nx-glass-dock`) with pinned quick-launch icons (`Terminal`, `File Explorer`, `Notes`, `Calculator`, `Calendar`, `Settings`), active/minimized dots, and extra slots for other open windows.
+  - Compact floating glass dock (`nx-glass-dock`) with pinned quick-launch icons (`Terminal`, `File Explorer`, `Notepad`, `Calculator`, `Calendar`, `Settings`), active/minimized dots, and extra slots for other open windows.
 
 ### 2.3 Window Management & Shell Flyouts
 - **Window Manager (`src/hooks/useWindowManager.ts`, `WindowLayer.tsx`, `AppWindow.tsx`):**
   - Supports opening, focusing (z-index stacking), dragging via titlebar, minimizing, maximizing/restoring, and closing frosted-glass windows.
 - **Start Menu & System Popovers (`StartMenu.tsx`, `SystemTray.tsx`):**
   - **Start Menu:** Live search filter across app names, descriptions, and categories; 4-column pinned grid; recent apps list; and Restart / Shut down session screens.
-  - **Quick Settings:** Dark/Light mode switch, Glass Transparency toggle, Desktop Icon Labels toggle, wallpaper preset selector, accent color swatches, and wallpaper dim slider (persisted to `localStorage`).
-  - **Notification Center & Date Flyout:** Dismiss/clear notifications, DND mode, live seconds clock, and monthly calendar grid.
+  - **Quick Settings:** Dark/Light mode switch, Glass Transparency toggle, Desktop Icon Labels toggle, wallpaper preset selector, accent color swatches, and wallpaper dim slider (persisted to IndexedDB).
+  - **Notification Center & Date Flyout:** Dismiss/clear notifications (persisted to IndexedDB), DND mode, live seconds clock, and monthly calendar grid.
 
 ### 2.4 Working xterm.js Terminal (`src/apps/terminal/`)
 - **Terminal UI (`TerminalApp.tsx`):**
@@ -46,16 +46,19 @@ NexOS has been built from the Vite + React + Tailwind starter into a working bro
   - Supports interactive line editing (cursor left/right, `Home`/`End`, `Backspace`), `Up`/`Down` command history, `Tab` autocomplete (commands, app IDs, themes, wallpapers, and VFS paths), `Ctrl+C`, and `Ctrl+L`.
   - Keyboard shortcut `Ctrl+Alt+T` opens Terminal from anywhere on the desktop.
 - **Shell Engine & Virtual Filesystem (`shellEngine.ts`):**
-  - Conditional `if / else if` command interpreter with ANSI-colored output and a `localStorage`-persisted VFS (`nexos:vfs-tree`) seeded with `/home/nexos/{Desktop,Documents,Projects,Downloads}`, `readme.txt`, `Documents/notes.md`, and `Projects/hello.ts`.
+  - Conditional `if / else if` command interpreter with ANSI-colored output and an IndexedDB-persisted VFS (`nexos:vfs-tree`) initially seeded with `/home/nexos/{Desktop,Documents,Projects,Downloads}`, `readme.txt`, `Documents/notes.md`, and `Projects/hello.ts`. The seed is used only when creating the filesystem for the first time; later startup preserves saved changes and deletions.
   - Implemented commands: `help`, `ls` (`-l`, `-a`), `cd`, `pwd`, `cat`, `touch`, `mkdir`, `rm` (`-r`), `echo` (with `>` and `>>` redirection), `tree`, `clear`, `whoami`, `hostname`, `uname` (`-a`), `uptime`, `date`, `neofetch`, `history`, `calc`, `theme`, `wallpaper`, `open <app>`, and `exit`.
+- **File Explorer & Notepad:**
+  - File Explorer and Terminal use the shared VFS in `src/vfs/fileSystem.ts`. The Explorer context menu supports permanent deletion with a confirmation prompt, bypassing the Recycle Bin.
+  - Notepad opens files from the NexOS VFS (not the host filesystem), creates new documents, and saves or saves-as into a chosen VFS folder. Editor preferences are stored separately.
 
 ### 2.5 Built-in Applications (`src/apps/AppContent.tsx`)
 | App | ID | Status |
 | :--- | :--- | :--- |
 | About NexOS | `about` | System overview & quick links |
 | Calculator | `calculator` | Interactive arithmetic evaluator |
-| Notes | `notes` | Editable markdown scratchpad |
-| File Explorer | `file-explorer` | Folder view with quick app launch |
+| Notepad | `notepad` | Opens and saves files in the NexOS virtual filesystem |
+| File Explorer | `file-explorer` | Persistent virtual filesystem browser |
 | Terminal | `terminal` | Full `xterm.js` + VFS shell |
 | Calendar | `calendar` | Monthly calendar grid |
 | Clock | `clock` | Live digital clock & world timezones |

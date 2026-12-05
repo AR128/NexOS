@@ -1,7 +1,7 @@
 export type AppId =
   | 'about'
   | 'calculator'
-  | 'notes'
+  | 'notepad'
   | 'file-explorer'
   | 'terminal'
   | 'calendar'
@@ -12,7 +12,7 @@ export type AppId =
 export type IconName =
   | 'nexos'
   | 'calculator'
-  | 'notes'
+  | 'notepad'
   | 'folder'
   | 'terminal'
   | 'calendar'
@@ -63,6 +63,7 @@ export interface AppDefinition {
 export interface WindowInstance {
   id: string
   appId: AppId
+  filePath?: string
   title: string
   icon: IconName
   x: number
@@ -89,6 +90,8 @@ export interface ThemeSettings {
   wallpaper: WallpaperPreset
   transparency: boolean
   showDesktopLabels: boolean
+  showDesktopIcons: boolean
+  confirmBeforeDelete: boolean
   dim: number
 }
 

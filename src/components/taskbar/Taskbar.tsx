@@ -9,7 +9,7 @@ interface DockProps {
   onSelectTaskbarWindow: (windowId: string) => void
 }
 
-const DOCK_PINNED_IDS: AppId[] = ['terminal', 'file-explorer', 'notes', 'calculator', 'calendar', 'settings']
+const DOCK_PINNED_IDS: AppId[] = ['terminal', 'file-explorer', 'notepad', 'calculator', 'calendar', 'settings']
 
 export function Taskbar({
   windows,

@@ -23,7 +23,7 @@ export function OsIcon({ name, className = 'w-5 h-5' }: OsIconProps) {
           <path d="M8 12.8h1.5M11.3 12.8h1.5M14.6 12.8H16M8 15.8h1.5M11.3 15.8h1.5M14.6 15.8H16M8 18.6h4.8M14.6 18.6H16" />
         </svg>
       )
-    case 'notes':
+    case 'notepad':
       return (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
           <rect x="4.5" y="3" width="15" height="18" rx="2.5" />

@@ -1,8 +1,14 @@
 import { useEffect, useState } from 'react'
 import { ACCENT_PRESETS } from '../data/apps'
+import {
+  getStoredValue,
+  notifyStoredValueChanged,
+  notifyStorageFailure,
+  persistStoredValue,
+} from '../storage/indexedDb'
 import type { AccentId, ThemeMode, ThemeSettings, WallpaperPreset } from '../types/os'
 
-const STORAGE_KEY = 'nexos:theme-settings'
+export const THEME_SETTINGS_KEY = 'nexos:theme-settings'
 
 const DEFAULT_SETTINGS: ThemeSettings = {
   theme: 'dark',
@@ -10,22 +16,33 @@ const DEFAULT_SETTINGS: ThemeSettings = {
   wallpaper: 'emerald',
   transparency: true,
   showDesktopLabels: true,
+  showDesktopIcons: true,
+  confirmBeforeDelete: true,
   dim: 0,
 }
 
-function loadSettings(): ThemeSettings {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (!raw) return DEFAULT_SETTINGS
-    const parsed = JSON.parse(raw) as Partial<ThemeSettings>
-    return { ...DEFAULT_SETTINGS, ...parsed }
-  } catch {
-    return DEFAULT_SETTINGS
-  }
-}
-
 export function useThemeSettings() {
-  const [settings, setSettings] = useState<ThemeSettings>(loadSettings)
+  const [settings, setSettings] = useState<ThemeSettings>(DEFAULT_SETTINGS)
+  const [isLoaded, setIsLoaded] = useState(false)
+  const [canPersist, setCanPersist] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    void getStoredValue<Partial<ThemeSettings>>(THEME_SETTINGS_KEY)
+      .then((stored) => {
+        if (active) {
+          if (stored) setSettings({ ...DEFAULT_SETTINGS, ...stored })
+          setCanPersist(true)
+        }
+      })
+      .catch((error: unknown) => notifyStorageFailure(error))
+      .finally(() => {
+        if (active) setIsLoaded(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   useEffect(() => {
     const root = document.documentElement
@@ -41,12 +58,12 @@ export function useThemeSettings() {
       isLight ? preset.textOnAccentLight : preset.textOnAccentDark,
     )
 
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
-    } catch {
-      // Ignore storage quota errors in private contexts
+    if (isLoaded && canPersist) {
+      persistStoredValue(THEME_SETTINGS_KEY, settings, () =>
+        notifyStoredValueChanged(THEME_SETTINGS_KEY),
+      )
     }
-  }, [settings])
+  }, [settings, isLoaded, canPersist])
 
   const setTheme = (theme: ThemeMode) => setSettings((prev) => ({ ...prev, theme }))
   const setAccent = (accent: AccentId) => setSettings((prev) => ({ ...prev, accent }))
@@ -56,15 +73,22 @@ export function useThemeSettings() {
     setSettings((prev) => ({ ...prev, transparency: !prev.transparency }))
   const toggleDesktopLabels = () =>
     setSettings((prev) => ({ ...prev, showDesktopLabels: !prev.showDesktopLabels }))
+  const toggleDesktopIcons = () =>
+    setSettings((prev) => ({ ...prev, showDesktopIcons: !prev.showDesktopIcons }))
+  const toggleConfirmBeforeDelete = () =>
+    setSettings((prev) => ({ ...prev, confirmBeforeDelete: !prev.confirmBeforeDelete }))
   const setDim = (dim: number) => setSettings((prev) => ({ ...prev, dim }))
 
   return {
     settings,
+    isLoaded,
     setTheme,
     setAccent,
     setWallpaper,
     toggleTransparency,
     toggleDesktopLabels,
+    toggleDesktopIcons,
+    toggleConfirmBeforeDelete,
     setDim,
   }
 }
