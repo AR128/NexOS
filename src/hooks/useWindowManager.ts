@@ -5,23 +5,27 @@ import type { AppId, WindowInstance } from '../types/os'
 export function useWindowManager() {
   const [windows, setWindows] = useState<WindowInstance[]>([])
   const [activeWindowId, setActiveWindowId] = useState<string | null>(null)
-  const [recentAppIds, setRecentAppIds] = useState<AppId[]>(['terminal', 'file-explorer', 'notes'])
+  const [recentAppIds, setRecentAppIds] = useState<AppId[]>(['terminal', 'file-explorer', 'notepad'])
   const zCounterRef = useRef(20)
 
-  const openApp = useCallback((appId: AppId) => {
+  const openApp = useCallback((appId: AppId, filePath?: string) => {
     const app = APP_REGISTRY.find((item) => item.id === appId)
     if (!app) return
 
     setRecentAppIds((prev) => [appId, ...prev.filter((id) => id !== appId)].slice(0, 6))
 
     setWindows((prev) => {
-      const existing = prev.find((w) => w.appId === appId)
+      const existing = prev.find((w) =>
+        w.appId === appId && (appId !== 'notepad' || w.filePath === filePath),
+      )
       const nextZ = ++zCounterRef.current
 
       if (existing) {
         setActiveWindowId(existing.id)
         return prev.map((w) =>
-          w.id === existing.id ? { ...w, minimized: false, zIndex: nextZ } : w,
+          w.id === existing.id
+            ? { ...w, minimized: false, zIndex: nextZ, filePath, title: filePath ? filePath.split('/').pop() ?? app.name : app.name }
+            : w,
         )
       }
 
@@ -36,7 +40,8 @@ export function useWindowManager() {
       const created: WindowInstance = {
         id: `${appId}-${Date.now()}`,
         appId: app.id,
-        title: app.name,
+        title: filePath ? filePath.split('/').pop() ?? app.name : app.name,
+        filePath,
         icon: app.icon,
         x,
         y,
@@ -101,6 +106,17 @@ export function useWindowManager() {
     )
   }, [])
 
+  const resizeWindow = useCallback(
+    (windowId: string, x: number, y: number, width: number, height: number) => {
+      setWindows((prev) =>
+        prev.map((w) =>
+          w.id === windowId && !w.maximized ? { ...w, x, y, width, height } : w,
+        ),
+      )
+    },
+    [],
+  )
+
   const closeWindow = useCallback((windowId: string) => {
     setWindows((prev) => prev.filter((w) => w.id !== windowId))
     setActiveWindowId((prev) => (prev === windowId ? null : prev))
@@ -116,6 +132,7 @@ export function useWindowManager() {
     minimizeWindow,
     toggleMaximizeWindow,
     moveWindow,
+    resizeWindow,
     closeWindow,
   }
 }

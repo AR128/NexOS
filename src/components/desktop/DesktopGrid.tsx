@@ -6,6 +6,7 @@ import { DesktopIcon } from './DesktopIcon'
 
 interface DesktopGridProps {
   showLabels: boolean
+  showIcons: boolean
   onOpenApp: (appId: AppId) => void
   onToggleLabels: () => void
   onToggleTheme: () => void
@@ -25,6 +26,7 @@ const GRID_INSET = 22
 
 export function DesktopGrid({
   showLabels,
+  showIcons,
   onOpenApp,
   onToggleLabels,
   onToggleTheme,
@@ -94,6 +96,7 @@ export function DesktopGrid({
 
   const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return
+    if ((e.target as HTMLElement).closest('[role="menu"]')) return
     if ((e.target as HTMLElement).closest('[data-desktop-icon]')) return
     setContextMenu(null)
     setSelectedIds([])
@@ -157,9 +160,9 @@ export function DesktopGrid({
           onSelect: () => onOpenApp('terminal'),
         },
         {
-          id: 'new-note',
-          label: 'New Note',
-          onSelect: () => onOpenApp('notes'),
+          id: 'open-notepad',
+          label: 'Open Notepad',
+          onSelect: () => onOpenApp('notepad'),
         },
         {
           id: 'open-explorer',
@@ -236,7 +239,7 @@ export function DesktopGrid({
       onContextMenu={openDesktopContextMenu}
       className="relative z-[1] flex-1 overflow-hidden"
     >
-      {iconPositions.map(({ app, right, top }) => (
+      {showIcons && iconPositions.map(({ app, right, top }) => (
         <DesktopIcon
           key={app.id}
           app={app}

@@ -1,5 +1,6 @@
 import type { AccentId, AppId, ThemeMode, ThemeSettings, WallpaperPreset, WindowInstance } from '../../types/os'
 import { AppContent } from '../../apps/AppContent'
+import { ErrorBoundary } from '../common/ErrorBoundary'
 import { AppWindow } from './AppWindow'
 
 interface WindowLayerProps {
@@ -11,12 +12,15 @@ interface WindowLayerProps {
   onToggleMaximize: (windowId: string) => void
   onClose: (windowId: string) => void
   onMove: (windowId: string, x: number, y: number) => void
-  onOpenApp: (appId: AppId) => void
+  onResize: (windowId: string, x: number, y: number, width: number, height: number) => void
+  onOpenApp: (appId: AppId, filePath?: string) => void
   onSetTheme: (theme: ThemeMode) => void
   onSetAccent: (accent: AccentId) => void
   onSetWallpaper: (wallpaper: WallpaperPreset) => void
   onToggleTransparency: () => void
   onToggleLabels: () => void
+  onToggleDesktopIcons: () => void
+  onToggleConfirmBeforeDelete: () => void
 }
 
 export function WindowLayer({
@@ -28,12 +32,15 @@ export function WindowLayer({
   onToggleMaximize,
   onClose,
   onMove,
+  onResize,
   onOpenApp,
   onSetTheme,
   onSetAccent,
   onSetWallpaper,
   onToggleTransparency,
   onToggleLabels,
+  onToggleDesktopIcons,
+  onToggleConfirmBeforeDelete,
 }: WindowLayerProps) {
   return (
     <div
@@ -51,18 +58,24 @@ export function WindowLayer({
           onToggleMaximize={() => onToggleMaximize(win.id)}
           onClose={() => onClose(win.id)}
           onMove={(x, y) => onMove(win.id, x, y)}
+          onResize={(x, y, width, height) => onResize(win.id, x, y, width, height)}
         >
-          <AppContent
-            appId={win.appId}
-            settings={settings}
-            onOpenApp={onOpenApp}
-            onCloseWindow={() => onClose(win.id)}
-            onSetTheme={onSetTheme}
-            onSetAccent={onSetAccent}
-            onSetWallpaper={onSetWallpaper}
-            onToggleTransparency={onToggleTransparency}
-            onToggleLabels={onToggleLabels}
-          />
+          <ErrorBoundary area={win.title} onClose={() => onClose(win.id)}>
+            <AppContent
+              appId={win.appId}
+              filePath={win.filePath}
+              settings={settings}
+              onOpenApp={onOpenApp}
+              onCloseWindow={() => onClose(win.id)}
+              onSetTheme={onSetTheme}
+              onSetAccent={onSetAccent}
+              onSetWallpaper={onSetWallpaper}
+              onToggleTransparency={onToggleTransparency}
+              onToggleLabels={onToggleLabels}
+              onToggleDesktopIcons={onToggleDesktopIcons}
+              onToggleConfirmBeforeDelete={onToggleConfirmBeforeDelete}
+            />
+          </ErrorBoundary>
         </AppWindow>
       ))}
     </div>

@@ -1,13 +1,16 @@
 import { APP_REGISTRY, WALLPAPER_PRESETS } from '../../data/apps'
 import type { AppId, ThemeMode, ThemeSettings, WallpaperPreset } from '../../types/os'
+import {
+  formatPromptPath,
+  getDirectChildren,
+  HOME_DIR,
+  resolvePath,
+  saveVfs,
+  type VfsTree,
+} from '../../vfs/fileSystem'
 
-export interface VfsNode {
-  type: 'dir' | 'file'
-  content?: string
-  updatedAt: number
-}
-
-export type VfsTree = Record<string, VfsNode>
+export { formatPromptPath, loadVfs, resolvePath } from '../../vfs/fileSystem'
+export type { VfsNode, VfsTree } from '../../vfs/fileSystem'
 
 export interface ShellContext {
   cwd: string
@@ -25,8 +28,6 @@ export interface ShellResult {
   clearScreen?: boolean
 }
 
-const VFS_STORAGE_KEY = 'nexos:vfs-tree'
-const HOME_DIR = '/home/nexos'
 const BOOT_TIME = Date.now()
 
 const ANSI = {
@@ -45,99 +46,6 @@ const ANSI = {
   gray: '\x1b[90m',
 }
 
-function createInitialVfs(): VfsTree {
-  const now = Date.now()
-  return {
-    '/': { type: 'dir', updatedAt: now },
-    '/home': { type: 'dir', updatedAt: now },
-    '/home/nexos': { type: 'dir', updatedAt: now },
-    '/home/nexos/Desktop': { type: 'dir', updatedAt: now },
-    '/home/nexos/Documents': { type: 'dir', updatedAt: now },
-    '/home/nexos/Projects': { type: 'dir', updatedAt: now },
-    '/home/nexos/Downloads': { type: 'dir', updatedAt: now },
-    '/home/nexos/readme.txt': {
-      type: 'file',
-      content:
-        'Welcome to NexOS Terminal!\nPowered by xterm.js with a local virtual filesystem.\nType "help" to see all available commands.',
-      updatedAt: now,
-    },
-    '/home/nexos/Documents/notes.md': {
-      type: 'file',
-      content:
-        '# NexOS Notes\n\n- Built with React, TypeScript & Tailwind CSS\n- Terminal powered by xterm.js\n- Supports ls, cd, cat, touch, mkdir, rm, echo, tree, neofetch, theme, open',
-      updatedAt: now,
-    },
-    '/home/nexos/Projects/hello.ts': {
-      type: 'file',
-      content:
-        'export function greet(name: string) {\n  return `Hello from NexOS, ${name}!`\n}',
-      updatedAt: now,
-    },
-  }
-}
-
-export function loadVfs(): VfsTree {
-  try {
-    const raw = window.localStorage.getItem(VFS_STORAGE_KEY)
-    if (!raw) return createInitialVfs()
-    const parsed = JSON.parse(raw) as VfsTree
-    if (!parsed['/'] || !parsed[HOME_DIR]) return createInitialVfs()
-    return parsed
-  } catch {
-    return createInitialVfs()
-  }
-}
-
-export function saveVfs(tree: VfsTree): void {
-  try {
-    window.localStorage.setItem(VFS_STORAGE_KEY, JSON.stringify(tree))
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-
-export function resolvePath(cwd: string, target: string): string {
-  let raw = target.trim()
-  if (!raw || raw === '~') return HOME_DIR
-  if (raw.startsWith('~/')) {
-    raw = `${HOME_DIR}/${raw.slice(2)}`
-  }
-  const combined = raw.startsWith('/') ? raw : `${cwd === '/' ? '' : cwd}/${raw}`
-  const parts = combined.split('/')
-  const stack: string[] = []
-  for (const part of parts) {
-    if (!part || part === '.') continue
-    if (part === '..') {
-      stack.pop()
-    } else {
-      stack.push(part)
-    }
-  }
-  return `/${stack.join('/')}`
-}
-
-export function formatPromptPath(cwd: string): string {
-  if (cwd === HOME_DIR) return '~'
-  if (cwd.startsWith(`${HOME_DIR}/`)) return `~${cwd.slice(HOME_DIR.length)}`
-  return cwd
-}
-
-function getDirectChildren(tree: VfsTree, dirPath: string): Array<{ name: string; path: string; node: VfsNode }> {
-  const prefix = dirPath === '/' ? '/' : `${dirPath}/`
-  const children: Array<{ name: string; path: string; node: VfsNode }> = []
-
-  for (const [path, node] of Object.entries(tree)) {
-    if (path === dirPath || !path.startsWith(prefix)) continue
-    const rest = path.slice(prefix.length)
-    if (!rest || rest.includes('/')) continue
-    children.push({ name: rest, path, node })
-  }
-
-  return children.sort((a, b) => {
-    if (a.node.type !== b.node.type) return a.node.type === 'dir' ? -1 : 1
-    return a.name.localeCompare(b.name)
-  })
-}
 
 function tokenizeArgs(input: string): string[] {
   const tokens: string[] = []

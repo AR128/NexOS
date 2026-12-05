@@ -25,7 +25,7 @@ NexOS/
 │   └── NEXOS_OVERVIEW.md                # Architecture and UI overview
 └── src/
     ├── main.tsx                         # React root mount
-    ├── App.tsx                          # Top-level shell composition and power states
+    ├── App.tsx                          # Top-level shell, power states, and persisted notifications
     ├── index.css                        # Tailwind v4 import, theme tokens, glass & wallpaper styles
     ├── types/
     │   └── os.ts                        # Shared TypeScript interfaces and union types
@@ -37,9 +37,19 @@ NexOS/
     │   └── useWindowManager.ts          # Window open, focus, minimize, maximize, drag/move, close
     ├── apps/
     │   ├── AppContent.tsx               # Interactive starter views for registered apps
+    │   ├── file-explorer/
+    │   │   └── FileExplorerApp.tsx      # Persistent virtual filesystem browser
+    │   ├── notepad/
+    │   │   ├── NotepadApp.tsx           # Virtual-file editor with open/save workflows
+    │   │   ├── VirtualFilePicker.tsx    # NexOS filesystem open/save picker
+    │   │   └── notepadSettings.ts       # Persisted editor preferences
     │   └── terminal/
     │       ├── TerminalApp.tsx          # xterm.js + FitAddon terminal UI & line editing
-    │       └── shellEngine.ts           # Command interpreter & localStorage VFS engine
+    │       └── shellEngine.ts           # Command interpreter for the shared VFS
+    ├── vfs/
+    │   └── fileSystem.ts                # Shared IndexedDB-backed virtual filesystem; seed data is first-run only
+    ├── storage/
+    │   └── indexedDb.ts                 # IndexedDB persistence and legacy data migration
     └── components/
         ├── common/
         │   └── ContextMenu.tsx          # Floating right-click context menu
@@ -69,7 +79,7 @@ NexOS/
   - **Right:** Date & time trigger, Notification Center bell (with DND toggle and unread dot), and Quick Settings sliders.
 - **Open Desktop Canvas (`DesktopGrid` + `DesktopIcon` + `DesktopWallpaper`):**
   - Box-free, calm gradient wallpaper (`emerald`, `nebula`, `ocean`, `sunset`, `graphite`).
-  - Clean desktop icons (`About NexOS`, `Calculator`, `Notes`, `File Explorer`, `Terminal`, `Calendar`, `Clock`, `Recycle Bin`) arranged directly on the right side of the wallpaper without surrounding card borders.
+  - Clean desktop icons (`About NexOS`, `Calculator`, `Notepad`, `File Explorer`, `Terminal`, `Calendar`, `Clock`, `Recycle Bin`) arranged directly on the right side of the wallpaper without surrounding card borders.
   - Supports single-click selection, `Ctrl`/`Cmd` multi-select, marquee drag-selection on empty desktop space, double-click or `Enter` to open, and right-click context menus.
 - **Centered Bottom Dock (`Taskbar`):**
   - Compact translucent glass dock (`nx-glass-dock`) anchored at the bottom center with pinned quick-launch icons, active/minimized dots, and extra open window slots.

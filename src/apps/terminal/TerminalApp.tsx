@@ -2,7 +2,9 @@ import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { useEffect, useRef } from 'react'
+import { getErrorMessage, reportAppError } from '../../errorHandling'
 import type { AppId, ThemeMode, ThemeSettings, WallpaperPreset } from '../../types/os'
+import type { ShellResult } from './shellEngine'
 import {
   executeShellCommand,
   formatPromptPath,
@@ -48,43 +50,53 @@ export function TerminalApp({
     const host = containerRef.current
     if (!host) return
 
-    const term = new Terminal({
-      cursorBlink: true,
-      cursorStyle: 'bar',
-      allowTransparency: true,
-      fontFamily: '"JetBrains Mono", "Cascadia Code", ui-monospace, monospace',
-      fontSize: 13,
-      lineHeight: 1.4,
-      scrollback: 1000,
-      theme: {
-        background: '#00000000',
-        foreground: '#e2e8f0',
-        cursor: '#38bdf8',
-        selectionBackground: 'rgba(56, 189, 248, 0.28)',
-        black: '#0f172a',
-        red: '#f87171',
-        green: '#34d399',
-        yellow: '#fbbf24',
-        blue: '#60a5fa',
-        magenta: '#c084fc',
-        cyan: '#2dd4bf',
-        white: '#f1f5f9',
-        brightBlack: '#64748b',
-        brightRed: '#fca5a5',
-        brightGreen: '#6ee7b7',
-        brightYellow: '#fde68a',
-        brightBlue: '#93c5fd',
-        brightMagenta: '#d8b4fe',
-        brightCyan: '#5eead4',
-        brightWhite: '#ffffff',
-      },
-    })
+    let term: Terminal
+    let fitAddon: FitAddon
+    let partialTerm: Terminal | null = null
+    try {
+      term = partialTerm = new Terminal({
+        cursorBlink: true,
+        cursorStyle: 'bar',
+        allowTransparency: true,
+        fontFamily: '"JetBrains Mono", "Cascadia Code", ui-monospace, monospace',
+        fontSize: 13,
+        lineHeight: 1.4,
+        scrollback: 1000,
+        theme: {
+          background: '#00000000',
+          foreground: '#e2e8f0',
+          cursor: '#38bdf8',
+          selectionBackground: 'rgba(56, 189, 248, 0.28)',
+          black: '#0f172a',
+          red: '#f87171',
+          green: '#34d399',
+          yellow: '#fbbf24',
+          blue: '#60a5fa',
+          magenta: '#c084fc',
+          cyan: '#2dd4bf',
+          white: '#f1f5f9',
+          brightBlack: '#64748b',
+          brightRed: '#fca5a5',
+          brightGreen: '#6ee7b7',
+          brightYellow: '#fde68a',
+          brightBlue: '#93c5fd',
+          brightMagenta: '#d8b4fe',
+          brightCyan: '#5eead4',
+          brightWhite: '#ffffff',
+        },
+      })
 
-    const fitAddon = new FitAddon()
-    term.loadAddon(fitAddon)
-    term.open(host)
-    fitAddon.fit()
-    term.focus()
+      fitAddon = new FitAddon()
+      term.loadAddon(fitAddon)
+      term.open(host)
+      fitAddon.fit()
+      term.focus()
+    } catch (error) {
+      partialTerm?.dispose()
+      reportAppError(error, 'Terminal startup')
+      host.textContent = `Terminal could not start: ${getErrorMessage(error)}`
+      return
+    }
 
     const vfsTree = loadVfs()
     let cwd = '/home/nexos'
@@ -124,19 +136,27 @@ export function TerminalApp({
       cursor = 0
 
       const props = latestPropsRef.current
-      const result = executeShellCommand(
-        cmd,
-        {
-          cwd,
-          history,
-          settings: props.settings,
-          onSetTheme: props.onSetTheme,
-          onSetWallpaper: props.onSetWallpaper,
-          onOpenApp: props.onOpenApp,
-          onCloseTerminal: props.onCloseTerminal,
-        },
-        vfsTree,
-      )
+      let result: ShellResult
+      try {
+        result = executeShellCommand(
+          cmd,
+          {
+            cwd,
+            history,
+            settings: props.settings,
+            onSetTheme: props.onSetTheme,
+            onSetWallpaper: props.onSetWallpaper,
+            onOpenApp: props.onOpenApp,
+            onCloseTerminal: props.onCloseTerminal,
+          },
+          vfsTree,
+        )
+      } catch (error) {
+        reportAppError(error, 'Terminal command')
+        term.writeln(`\x1b[31mCommand failed: ${getErrorMessage(error)}\x1b[0m`)
+        renderPrompt()
+        return
+      }
 
       cwd = result.nextCwd
       if (result.clearScreen) {
@@ -148,7 +168,7 @@ export function TerminalApp({
       renderPrompt()
     }
 
-    const dataDisposable = term.onData((data) => {
+    const handleTerminalData = (data: string) => {
       // Handle multi-char escape sequences first
       if (data === '\x1b[A') {
         if (history.length === 0) return
@@ -234,19 +254,40 @@ export function TerminalApp({
           redrawLine(next, cursor + 1)
         }
       }
-    })
+    }
 
-    const resizeObserver = new ResizeObserver(() => {
+    const dataDisposable = term.onData((data) => {
       try {
-        fitAddon.fit()
-      } catch {
-        // Ignore fit during unmount transitions
+        handleTerminalData(data)
+      } catch (error) {
+        reportAppError(error, 'Terminal input')
+        term.writeln(`\r\n\x1b[31mInput failed: ${getErrorMessage(error)}\x1b[0m`)
+        line = ''
+        cursor = 0
+        historyIndex = -1
+        renderPrompt()
       }
     })
-    resizeObserver.observe(host)
+
+    let resizeObserver: ResizeObserver | null = null
+    let resizeFailureReported = false
+    try {
+      resizeObserver = new ResizeObserver(() => {
+        try {
+          fitAddon.fit()
+          resizeFailureReported = false
+        } catch (error) {
+          if (!resizeFailureReported) reportAppError(error, 'Terminal resize')
+          resizeFailureReported = true
+        }
+      })
+      resizeObserver.observe(host)
+    } catch (error) {
+      reportAppError(error, 'Terminal resize observer')
+    }
 
     return () => {
-      resizeObserver.disconnect()
+      resizeObserver?.disconnect()
       dataDisposable.dispose()
       term.dispose()
     }
