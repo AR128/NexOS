@@ -14,7 +14,7 @@ import { useSessionGuard } from './hooks/useSessionGuard'
 import { useThemeSettings } from './hooks/useThemeSettings'
 import { useWindowManager } from './hooks/useWindowManager'
 import { notifyStoredValueChanged, getStoredValue, setStoredValue } from './storage/indexedDb'
-import { initializeVfs } from './vfs/fileSystem'
+import { initializeVfs, refreshVfs } from './vfs/fileSystem'
 import type { NotificationItem } from './types/os'
 import { APP_ERROR_EVENT, reportAppError, type AppErrorDetail } from './errorHandling'
 
@@ -129,6 +129,7 @@ function DesktopShell() {
     toggleDesktopIcons,
     toggleConfirmBeforeDelete,
     setDim,
+    reloadThemeSettings,
   } = useThemeSettings()
 
   const {
@@ -143,10 +144,11 @@ function DesktopShell() {
     moveWindow,
     resizeWindow,
     closeWindow,
+    reloadWindowLayout,
   } = useWindowManager()
 
   const {
-    layout: desktopLayout,
+    layout: desktopLayoutMap,
     updatePositions: updateDesktopPositions,
     resetLayout: resetDesktopLayout,
   } = useDesktopLayout()
@@ -228,9 +230,12 @@ function DesktopShell() {
 
   useEffect(() => {
     let active = true
-    void initializeVfs()
+    void Promise.all([
+      initializeVfs(),
+    ])
       .then(() => {
-        if (active) setVfsReady(true)
+        if (!active) return
+        setVfsReady(true)
       })
       .catch((error: unknown) => {
         if (active) setVfsReady(true)
@@ -317,6 +322,18 @@ function DesktopShell() {
     }
   }, [])
 
+  const handleEnvironmentRestored = useCallback(async () => {
+    setStartMenuOpen(false)
+    setActiveTrayPanel(null)
+    setPowerState('restarting')
+    await Promise.all([
+      refreshVfs(),
+      reloadThemeSettings(),
+      reloadWindowLayout(),
+    ])
+    window.setTimeout(() => setPowerState('running'), 650)
+  }, [reloadThemeSettings, reloadWindowLayout])
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey && e.altKey && e.key.toLowerCase() === 't') {
@@ -401,7 +418,7 @@ function DesktopShell() {
       <DesktopGrid
         showLabels={settings.showDesktopLabels}
         showIcons={settings.showDesktopIcons}
-        layout={desktopLayout}
+        layout={desktopLayoutMap}
         dockPinnedIds={dockPinnedIds}
         onUpdateLayout={updateDesktopPositions}
         onResetLayout={resetDesktopLayout}
@@ -430,6 +447,7 @@ function DesktopShell() {
         onToggleLabels={toggleDesktopLabels}
         onToggleDesktopIcons={toggleDesktopIcons}
         onToggleConfirmBeforeDelete={toggleConfirmBeforeDelete}
+        onEnvironmentRestored={handleEnvironmentRestored}
       />
 
       <StartMenu

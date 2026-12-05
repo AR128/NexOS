@@ -103,3 +103,22 @@ export interface ContextMenuItem {
   separatorBefore?: boolean
   onSelect: () => void
 }
+
+export interface DesktopIconPosition {
+  col: number
+  row: number
+}
+
+export interface DesktopLayoutSettings {
+  iconPositions: Partial<Record<AppId, DesktopIconPosition>>
+}
+
+export interface TaskbarSettings {
+  pinnedAppIds: AppId[]
+}
+
+export interface WindowLayoutState {
+  windows: WindowInstance[]
+  activeWindowId: string | null
+  recentAppIds: AppId[]
+}

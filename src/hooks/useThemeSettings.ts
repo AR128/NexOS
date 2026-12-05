@@ -103,6 +103,11 @@ export function useThemeSettings() {
     setSettings((prev) => ({ ...prev, dim }))
   }
 
+  const reloadThemeSettings = async () => {
+    const stored = await getStoredValue<Partial<ThemeSettings>>(THEME_SETTINGS_KEY)
+    setSettings(stored ? { ...DEFAULT_SETTINGS, ...stored } : DEFAULT_SETTINGS)
+  }
+
   return {
     settings,
     isLoaded,
@@ -114,5 +119,6 @@ export function useThemeSettings() {
     toggleDesktopIcons,
     toggleConfirmBeforeDelete,
     setDim,
+    reloadThemeSettings,
   }
 }
