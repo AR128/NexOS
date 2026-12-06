@@ -2,6 +2,10 @@
 
 A lightweight, casual browser desktop environment built with **React**, **TypeScript**, and **Tailwind CSS v4**.
 
+## Live Demo 
+
+<a herf="https://nexos-sigma00.vercel.app/">https://nexos-sigma00.vercel.app/</a>
+
 ## Features
 
 - **Minimal Top Menu Bar**: `NexOS` launcher menu, active context title, live date/clock flyout, Notification Center (with Do Not Disturb), and Quick Settings.
