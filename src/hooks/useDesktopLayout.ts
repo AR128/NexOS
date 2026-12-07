@@ -25,10 +25,16 @@ export function useDesktopLayout() {
   useEffect(() => {
     let active = true
     const load = () =>
-      getStoredValue<DesktopLayoutMap>(DESKTOP_LAYOUT_KEY)
+      getStoredValue<DesktopLayoutMap | { iconPositions?: DesktopLayoutMap }>(DESKTOP_LAYOUT_KEY)
         .then((stored) => {
           if (active && stored && typeof stored === 'object') {
-            setLayout(stored)
+            const nextLayout =
+              'iconPositions' in stored &&
+              stored.iconPositions &&
+              typeof stored.iconPositions === 'object'
+                ? stored.iconPositions
+                : (stored as DesktopLayoutMap)
+            setLayout(nextLayout)
           }
         })
         .catch((error: unknown) => notifyStorageFailure(error))

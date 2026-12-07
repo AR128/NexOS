@@ -31,12 +31,18 @@ export function getDefaultTaskbarSettings(): TaskbarSettings {
 
 export async function loadDesktopLayout(): Promise<DesktopLayoutSettings> {
   const defaults = getDefaultDesktopLayout()
-  const stored = await getStoredValue<Partial<DesktopLayoutSettings>>(DESKTOP_LAYOUT_KEY)
-  if (!stored || !stored.iconPositions || typeof stored.iconPositions !== 'object') {
+  const stored = await getStoredValue<
+    Partial<DesktopLayoutSettings> | Partial<Record<AppId, DesktopIconPosition>>
+  >(DESKTOP_LAYOUT_KEY)
+  if (!stored || typeof stored !== 'object') {
     return defaults
   }
+  const positions =
+    'iconPositions' in stored && stored.iconPositions && typeof stored.iconPositions === 'object'
+      ? stored.iconPositions
+      : (stored as Partial<Record<AppId, DesktopIconPosition>>)
   return {
-    iconPositions: { ...defaults.iconPositions, ...stored.iconPositions },
+    iconPositions: { ...defaults.iconPositions, ...positions },
   }
 }
 
