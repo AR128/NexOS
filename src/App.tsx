@@ -14,7 +14,7 @@ import { useSessionGuard } from './hooks/useSessionGuard'
 import { useThemeSettings } from './hooks/useThemeSettings'
 import { useWindowManager } from './hooks/useWindowManager'
 import { notifyStoredValueChanged, getStoredValue, setStoredValue } from './storage/indexedDb'
-import { initializeVfs, refreshVfs } from './vfs/fileSystem'
+import { getParentPath, initializeVfs, refreshVfs, type VfsNode } from './vfs/fileSystem'
 import type { NotificationItem } from './types/os'
 import { APP_ERROR_EVENT, reportAppError, type AppErrorDetail } from './errorHandling'
 
@@ -149,8 +149,13 @@ function DesktopShell() {
 
   const {
     layout: desktopLayoutMap,
+    hiddenItems: hiddenDesktopItems,
+    appShortcuts: desktopAppShortcuts,
     updatePositions: updateDesktopPositions,
+    addAppShortcut: addDesktopAppShortcut,
     resetLayout: resetDesktopLayout,
+    hideItem: hideDesktopItem,
+    restoreHiddenItems: restoreHiddenDesktopItems,
   } = useDesktopLayout()
 
   const {
@@ -347,6 +352,15 @@ function DesktopShell() {
 
   const activeWindowTitle =
     windows.find((w) => w.id === activeWindowId && !w.minimized)?.title ?? null
+  const openVfsItem = useCallback((path: string, node: VfsNode) => {
+    if (node.type === 'dir') {
+      openApp('file-explorer', path)
+    } else if (/\.(txt|md)$/i.test(path)) {
+      openApp('notepad', path)
+    } else {
+      openApp('file-explorer', getParentPath(path))
+    }
+  }, [openApp])
 
   if (!vfsReady || !themeSettingsLoaded || !notificationsLoaded) {
     return (
@@ -419,11 +433,18 @@ function DesktopShell() {
         showLabels={settings.showDesktopLabels}
         showIcons={settings.showDesktopIcons}
         layout={desktopLayoutMap}
+        hiddenItems={hiddenDesktopItems}
+        appShortcuts={desktopAppShortcuts}
         dockPinnedIds={dockPinnedIds}
         onUpdateLayout={updateDesktopPositions}
+        onAddAppShortcut={addDesktopAppShortcut}
         onResetLayout={resetDesktopLayout}
         onTogglePinApp={togglePinToDock}
         onOpenApp={openApp}
+        onOpenFile={openVfsItem}
+        onHideItem={hideDesktopItem}
+        onRestoreHiddenItems={restoreHiddenDesktopItems}
+        confirmBeforeDelete={settings.confirmBeforeDelete}
         onToggleLabels={toggleDesktopLabels}
         onToggleTheme={() => setTheme(settings.theme === 'dark' ? 'light' : 'dark')}
         onCycleWallpaper={handleCycleWallpaper}
@@ -457,6 +478,7 @@ function DesktopShell() {
         onTogglePinApp={togglePinToDock}
         onClose={() => setStartMenuOpen(false)}
         onOpenApp={openApp}
+        onOpenFile={openVfsItem}
         onPowerAction={handlePowerAction}
       />
 

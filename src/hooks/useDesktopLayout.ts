@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
-  getStoredValue,
   notifyStorageFailure,
   notifyStoredValueChanged,
   persistStoredValue,
   subscribeToStoredValue,
 } from '../storage/indexedDb'
-import type { AppId } from '../types/os'
+import { DESKTOP_LAYOUT_KEY, loadDesktopLayout } from '../storage/shellSettings'
+import type { DesktopAppShortcut } from '../types/os'
 import { logSystemEvent } from '../utils/devLogger'
 
 export interface GridCell {
@@ -14,28 +14,23 @@ export interface GridCell {
   row: number
 }
 
-export type DesktopLayoutMap = Partial<Record<AppId, GridCell>>
-
-const DESKTOP_LAYOUT_KEY = 'nexos:desktop-layout'
+export type DesktopLayoutMap = Partial<Record<string, GridCell>>
 
 export function useDesktopLayout() {
   const [layout, setLayout] = useState<DesktopLayoutMap>({})
+  const [hiddenItems, setHiddenItems] = useState<string[]>([])
+  const [appShortcuts, setAppShortcuts] = useState<DesktopAppShortcut[]>([])
   const [isLoaded, setIsLoaded] = useState(false)
 
   useEffect(() => {
     let active = true
     const load = () =>
-      getStoredValue<DesktopLayoutMap | { iconPositions?: DesktopLayoutMap }>(DESKTOP_LAYOUT_KEY)
+      loadDesktopLayout()
         .then((stored) => {
-          if (active && stored && typeof stored === 'object') {
-            const nextLayout =
-              'iconPositions' in stored &&
-              stored.iconPositions &&
-              typeof stored.iconPositions === 'object'
-                ? stored.iconPositions
-                : (stored as DesktopLayoutMap)
-            setLayout(nextLayout)
-          }
+          if (!active) return
+          setLayout(stored.iconPositions)
+          setHiddenItems(stored.hiddenItems ?? [])
+          setAppShortcuts(stored.appShortcuts ?? [])
         })
         .catch((error: unknown) => notifyStorageFailure(error))
         .finally(() => {
@@ -52,36 +47,79 @@ export function useDesktopLayout() {
     }
   }, [])
 
-  const saveLayout = useCallback((nextLayout: DesktopLayoutMap) => {
-    setLayout(nextLayout)
-    persistStoredValue(DESKTOP_LAYOUT_KEY, nextLayout, () =>
-      notifyStoredValueChanged(DESKTOP_LAYOUT_KEY),
-    )
-  }, [])
-
   const updatePositions = useCallback(
     (updates: DesktopLayoutMap) => {
       setLayout((prev) => {
         const next = { ...prev, ...updates }
-        persistStoredValue(DESKTOP_LAYOUT_KEY, next, () =>
-          notifyStoredValueChanged(DESKTOP_LAYOUT_KEY),
+        persistStoredValue(
+          DESKTOP_LAYOUT_KEY,
+          { iconPositions: next, hiddenItems, appShortcuts },
+          () => notifyStoredValueChanged(DESKTOP_LAYOUT_KEY),
         )
         return next
       })
       logSystemEvent('DESKTOP', `MOVED ${Object.keys(updates).join(', ')}`)
     },
-    [],
+    [appShortcuts, hiddenItems],
   )
 
   const resetLayout = useCallback(() => {
-    saveLayout({})
+    setLayout({})
+    persistStoredValue(
+      DESKTOP_LAYOUT_KEY,
+      { iconPositions: {}, hiddenItems, appShortcuts },
+      () => notifyStoredValueChanged(DESKTOP_LAYOUT_KEY),
+    )
     logSystemEvent('DESKTOP', 'RESET_LAYOUT')
-  }, [saveLayout])
+  }, [appShortcuts, hiddenItems])
+
+  const addAppShortcut = useCallback((shortcut: DesktopAppShortcut, position: GridCell) => {
+    setAppShortcuts((prev) => {
+      if (prev.some((item) => item.id === shortcut.id)) return prev
+      const nextShortcuts = [...prev, shortcut]
+      const nextLayout = { ...layout, [shortcut.id]: position }
+      setLayout(nextLayout)
+      persistStoredValue(
+        DESKTOP_LAYOUT_KEY,
+        { iconPositions: nextLayout, hiddenItems, appShortcuts: nextShortcuts },
+        () => notifyStoredValueChanged(DESKTOP_LAYOUT_KEY),
+      )
+      return nextShortcuts
+    })
+    logSystemEvent('DESKTOP', `ADDED ${shortcut.appId} SHORTCUT`)
+  }, [hiddenItems, layout])
+
+  const hideItem = useCallback((id: string) => {
+    setHiddenItems((prev) => {
+      if (prev.includes(id)) return prev
+      const next = [...prev, id]
+      persistStoredValue(
+        DESKTOP_LAYOUT_KEY,
+        { iconPositions: layout, hiddenItems: next, appShortcuts },
+        () => notifyStoredValueChanged(DESKTOP_LAYOUT_KEY),
+      )
+      return next
+    })
+  }, [appShortcuts, layout])
+
+  const restoreHiddenItems = useCallback(() => {
+    setHiddenItems([])
+    persistStoredValue(
+      DESKTOP_LAYOUT_KEY,
+      { iconPositions: layout, hiddenItems: [], appShortcuts },
+      () => notifyStoredValueChanged(DESKTOP_LAYOUT_KEY),
+    )
+  }, [appShortcuts, layout])
 
   return {
     layout,
+    hiddenItems,
+    appShortcuts,
     isLoaded,
     updatePositions,
+    addAppShortcut,
     resetLayout,
+    hideItem,
+    restoreHiddenItems,
   }
 }

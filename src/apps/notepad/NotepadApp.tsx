@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { DialogBox } from '../../components/common/DialogBox'
 import { getErrorMessage, reportAppError } from '../../errorHandling'
 import { notifyStorageFailure } from '../../storage/indexedDb'
-import { createFile, getBaseName, loadVfs, writeFile } from '../../vfs/fileSystem'
+import { createFile, getAvailableFileName, getBaseName, HOME_DIR, isPathInTrash, loadVfs, writeFile } from '../../vfs/fileSystem'
 import {
   DEFAULT_NOTEPAD_SETTINGS,
   loadNotepadSettings,
@@ -39,6 +39,7 @@ export function NotepadApp({ filePath }: NotepadAppProps) {
   const [cursorLine, setCursorLine] = useState(1)
   const [cursorColumn, setCursorColumn] = useState(1)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const isReadOnly = isPathInTrash(currentPath)
 
   const showOperationError = useCallback((source: string, title: string, error: unknown) => {
     reportAppError(error, source)
@@ -73,6 +74,16 @@ export function NotepadApp({ filePath }: NotepadAppProps) {
   }, [settings, settingsLoaded, settingsPersistReady])
 
   const saveFile = useCallback(() => {
+    if (isPathInTrash(currentPath)) {
+      setDialog({
+        kind: 'message',
+        title: 'Read-only file',
+        message: 'Restore this file from the Recycle Bin before editing it.',
+        onConfirm: () => setDialog(null),
+      })
+      return
+    }
+
     try {
       const tree = loadVfs()
       if (currentPath) {
@@ -95,6 +106,30 @@ export function NotepadApp({ filePath }: NotepadAppProps) {
   }, [content, currentPath, showOperationError])
 
   useEffect(() => {
+    if (!settingsLoaded || !settings.autoSave || !dirty || !currentPath || isReadOnly) return
+
+    const timeout = window.setTimeout(() => {
+      try {
+        const tree = loadVfs()
+        if (writeFile(tree, currentPath, content)) {
+          setDirty(false)
+        } else {
+          setDialog({
+            kind: 'message',
+            title: 'Unable to save file',
+            message: 'This file no longer exists in the NexOS filesystem. Use Save As to create a copy.',
+            onConfirm: () => setDialog(null),
+          })
+        }
+      } catch (error) {
+        showOperationError('Notepad auto save', 'Unable to save file', error)
+      }
+    }, 600)
+
+    return () => window.clearTimeout(timeout)
+  }, [content, currentPath, dirty, isReadOnly, settings.autoSave, settingsLoaded, showOperationError])
+
+  useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
         event.preventDefault()
@@ -106,6 +141,17 @@ export function NotepadApp({ filePath }: NotepadAppProps) {
   }, [saveFile])
 
   const saveAs = (directory: string, name: string) => {
+    if (isPathInTrash(currentPath)) {
+      setSaveAsOpen(false)
+      setDialog({
+        kind: 'message',
+        title: 'Read-only file',
+        message: 'Restore this file from the Recycle Bin before saving changes.',
+        onConfirm: () => setDialog(null),
+      })
+      return
+    }
+
     try {
       setSaveAsOpen(false)
       const tree = loadVfs()
@@ -242,10 +288,10 @@ export function NotepadApp({ filePath }: NotepadAppProps) {
         <button type="button" onClick={newFile} className="rounded px-2 py-1 text-xs hover:bg-[var(--nx-surface-glass)]">
           New
         </button>
-        <button type="button" onClick={saveFile} className="rounded px-2 py-1 text-xs hover:bg-[var(--nx-surface-glass)]">
+        <button type="button" onClick={saveFile} disabled={isReadOnly} className="rounded px-2 py-1 text-xs hover:bg-[var(--nx-surface-glass)] disabled:opacity-40">
           Save
         </button>
-        <button type="button" onClick={() => setSaveAsOpen(true)} className="rounded px-2 py-1 text-xs hover:bg-[var(--nx-surface-glass)]">
+        <button type="button" onClick={() => setSaveAsOpen(true)} disabled={isReadOnly} className="rounded px-2 py-1 text-xs hover:bg-[var(--nx-surface-glass)] disabled:opacity-40">
           Save As
         </button>
         <div className="mx-1 h-5 w-px bg-[var(--nx-surface-border)]" />
@@ -253,6 +299,11 @@ export function NotepadApp({ filePath }: NotepadAppProps) {
           {currentPath ? currentPath : 'Untitled'}
           {dirty ? ' •' : ''}
         </span>
+        {isReadOnly && (
+          <span className="shrink-0 text-[10px] text-[var(--nx-text-tertiary)]">
+            Read-only · restore to edit
+          </span>
+        )}
         <button
           type="button"
           onClick={() => setSettingsOpen((open) => !open)}
@@ -276,6 +327,8 @@ export function NotepadApp({ filePath }: NotepadAppProps) {
         <textarea
           ref={textareaRef}
           value={content}
+          readOnly={isReadOnly}
+          onFocus={() => setSettingsOpen(false)}
           onChange={(event) => {
             setContent(event.target.value)
             setDirty(true)
@@ -286,7 +339,7 @@ export function NotepadApp({ filePath }: NotepadAppProps) {
           spellCheck
           wrap={settings.wordWrap ? 'soft' : 'off'}
           style={{ fontSize: settings.fontSize, tabSize: settings.tabSize }}
-          className="nx-scroll flex-1 resize-none bg-transparent px-4 py-3 font-mono leading-[1.55] text-[var(--nx-text-primary)] outline-none"
+          className={`nx-scroll flex-1 resize-none bg-transparent px-4 py-3 font-mono leading-[1.55] text-[var(--nx-text-primary)] outline-none ${isReadOnly ? 'cursor-default' : ''}`}
         />
       </div>
 
@@ -312,6 +365,13 @@ export function NotepadApp({ filePath }: NotepadAppProps) {
             <span>Line numbers</span>
             <input type="checkbox" checked={settings.lineNumbers} onChange={(event) => updateSetting('lineNumbers', event.target.checked)} />
           </label>
+          <label className="flex cursor-pointer items-center justify-between py-1.5 text-xs">
+            <span>Auto save</span>
+            <input type="checkbox" checked={settings.autoSave} onChange={(event) => updateSetting('autoSave', event.target.checked)} />
+          </label>
+          <p className="text-[10px] leading-relaxed text-[var(--nx-text-tertiary)]">
+            Saves edits to the current file after a short pause. Untitled files still need to be saved manually.
+          </p>
           <label className="mt-2 flex items-center justify-between text-xs">
             <span>Font size</span>
             <input
@@ -354,7 +414,11 @@ export function NotepadApp({ filePath }: NotepadAppProps) {
         <VirtualFilePicker
           mode="save"
           initialDirectory={currentPath ? currentPath.slice(0, currentPath.lastIndexOf('/')) || '/' : undefined}
-          initialFileName={currentPath ? getBaseName(currentPath) : 'Untitled.txt'}
+          initialFileName={
+            currentPath
+              ? getBaseName(currentPath)
+              : getAvailableFileName(loadVfs(), HOME_DIR, 'Untitled.txt')
+          }
           onOpen={() => undefined}
           onSave={saveAs}
           onCancel={() => setSaveAsOpen(false)}

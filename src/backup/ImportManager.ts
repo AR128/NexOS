@@ -2,6 +2,7 @@ import type { VfsTree } from '../vfs/fileSystem'
 import {
   MAX_SINGLE_FILE_BYTES,
   validateManifest,
+  validateNoNestedArchives,
   validatePayloadCompleteness,
   validateZipEntries,
 } from './ArchiveValidator'
@@ -37,6 +38,8 @@ export class PinRequiredError extends Error {
 
 export async function inspectBackupArchive(file: Blob): Promise<InspectedBackup> {
   const reader = await ZipReader.open(file)
+  validateNoNestedArchives(reader.entries)
+
   const manifestEntry = reader.getEntry(MANIFEST_ENTRY_NAME)
   if (!manifestEntry) {
     throw new Error('Selected archive is not a valid NexOS backup (missing manifest.json).')
@@ -67,6 +70,8 @@ export async function importEnvironment(options: ImportOptions): Promise<ImportR
   })
 
   const outerReader = await ZipReader.open(file)
+  validateNoNestedArchives(outerReader.entries)
+
   const outerManifestEntry = outerReader.getEntry(MANIFEST_ENTRY_NAME)
   if (!outerManifestEntry) {
     throw new Error('Backup archive is missing manifest.json.')
@@ -114,6 +119,8 @@ export async function importEnvironment(options: ImportOptions): Promise<ImportR
     )
 
     payloadReader = await ZipReader.open(decryptedZipBlob)
+    validateNoNestedArchives(payloadReader.entries)
+
     const innerManifestEntry = payloadReader.getEntry(MANIFEST_ENTRY_NAME)
     if (!innerManifestEntry) {
       throw new Error('Decrypted backup payload is missing manifest.json.')

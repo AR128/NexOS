@@ -1,6 +1,26 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent,
+} from 'react'
 import { APP_REGISTRY } from '../../data/apps'
 import type { AppDefinition, AppId, ContextMenuItem } from '../../types/os'
+import { notifyStorageFailure, subscribeToStoredValue } from '../../storage/indexedDb'
+import { writeAppShortcutDragPayload } from '../../vfs/dragDrop'
+import {
+  getBaseName,
+  getParentPath,
+  isPathInTrash,
+  loadVfs,
+  refreshVfs,
+  VFS_STORAGE_KEY,
+  type VfsNode,
+  type VfsTree,
+} from '../../vfs/fileSystem'
 import { ContextMenu } from '../common/ContextMenu'
 import { OsIcon } from '../icons/OsIcons'
 
@@ -11,6 +31,7 @@ interface StartMenuProps {
   onTogglePinApp: (appId: AppId) => void
   onClose: () => void
   onOpenApp: (appId: AppId) => void
+  onOpenFile: (path: string, node: VfsNode) => void
   onPowerAction: (action: 'restart' | 'shutdown') => void
 }
 
@@ -25,9 +46,11 @@ function StartMenuPanel({
   onTogglePinApp,
   onClose,
   onOpenApp,
+  onOpenFile,
   onPowerAction,
 }: StartMenuProps) {
   const [query, setQuery] = useState('')
+  const [vfsTree, setVfsTree] = useState<VfsTree>(() => loadVfs())
   const [contextMenu, setContextMenu] = useState<{
     x: number
     y: number
@@ -62,7 +85,22 @@ function StartMenuPanel({
     }
   }, [onClose, contextMenu])
 
-  const pinnedApps = useMemo(() => APP_REGISTRY.filter((app) => app.pinned), [])
+  useEffect(() => {
+    let active = true
+    const refresh = () => {
+      void refreshVfs()
+        .then((tree) => {
+          if (active) setVfsTree(tree)
+        })
+        .catch(notifyStorageFailure)
+    }
+    const unsubscribe = subscribeToStoredValue(VFS_STORAGE_KEY, refresh)
+    refresh()
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [])
 
   const recentApps = useMemo(
     () =>
@@ -75,18 +113,53 @@ function StartMenuPanel({
 
   const searchResults = useMemo(() => {
     const q = query.trim().toLowerCase()
-    if (!q) return []
-    return APP_REGISTRY.filter(
-      (app) =>
-        app.name.toLowerCase().includes(q) ||
-        app.description.toLowerCase().includes(q) ||
-        app.category.toLowerCase().includes(q),
+    if (!q) return { apps: [], files: [] }
+    const apps = APP_REGISTRY.filter((app) =>
+      [app.name, app.description, app.category, app.id]
+        .some((value) => value.toLowerCase().includes(q)),
     )
-  }, [query])
+    const files = Object.entries(vfsTree)
+      .filter(([path, node]) => {
+        if (path === '/' || isPathInTrash(path)) return false
+        return (
+          path.toLowerCase().includes(q) ||
+          (node.type === 'file' && node.content?.toLowerCase().includes(q) === true)
+        )
+      })
+      .map(([path, node]) => ({
+        path,
+        node,
+        name: getBaseName(path),
+        contentMatch:
+          node.type === 'file' && node.content?.toLowerCase().includes(q) === true,
+      }))
+      .sort((a, b) => a.path.localeCompare(b.path))
+    return { apps, files }
+  }, [query, vfsTree])
 
   const launch = (appId: AppId) => {
     onOpenApp(appId)
     onClose()
+  }
+
+  const openFileResult = (path: string, node: VfsNode) => {
+    onOpenFile(path, node)
+    onClose()
+  }
+
+  const handleSearchKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Enter') return
+    const firstApp = searchResults.apps[0]
+    if (firstApp) {
+      launch(firstApp.id)
+      return
+    }
+    const firstFile = searchResults.files[0]
+    if (firstFile) openFileResult(firstFile.path, firstFile.node)
+  }
+
+  const startAppDrag = (event: DragEvent<HTMLButtonElement>, appId: AppId) => {
+    writeAppShortcutDragPayload(event.dataTransfer, appId)
   }
 
   const openAppMenu = (e: MouseEvent, app: AppDefinition) => {
@@ -127,8 +200,12 @@ function StartMenuPanel({
             ref={searchInputRef}
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search apps and settings..."
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setVfsTree({ ...loadVfs() })
+            }}
+            onKeyDown={handleSearchKeyDown}
+            placeholder="Search apps, files, folders, and file contents..."
             className="h-full flex-1 bg-transparent text-[13px] text-[var(--nx-text-primary)] placeholder:text-[var(--nx-text-tertiary)] focus:outline-none"
           />
         </div>
@@ -140,49 +217,88 @@ function StartMenuPanel({
               <h3 className="mb-2 text-[11px] font-semibold tracking-wider text-[var(--nx-text-tertiary)] uppercase">
                 Search Results
               </h3>
-              {searchResults.length === 0 ? (
+              {searchResults.apps.length === 0 && searchResults.files.length === 0 ? (
                 <div className="py-6 text-center text-[13px] text-[var(--nx-text-tertiary)]">
-                  No matching applications found.
+                  No apps, files, or folders match your search.
                 </div>
               ) : (
-                <div className="space-y-1">
-                  {searchResults.map((app) => {
-                    const isPinnedToDock = dockPinnedIds.includes(app.id)
-                    return (
-                      <div
-                        key={app.id}
-                        onContextMenu={(e) => openAppMenu(e, app)}
-                        className="group flex items-center gap-1 rounded-xl pr-1 transition-colors hover:bg-[var(--nx-surface-glass)]"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => launch(app.id)}
-                          className="flex min-w-0 flex-1 items-center gap-3 px-2.5 py-2 text-left"
-                        >
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--nx-surface-glass-strong)] text-[var(--nx-accent-strong)]">
-                            <OsIcon name={app.icon} className="h-4 w-4" />
-                          </span>
-                          <div className="min-w-0">
-                            <div className="truncate text-[13px] font-medium">{app.name}</div>
-                            <div className="truncate text-[11px] text-[var(--nx-text-tertiary)]">
-                              {app.description}
+                <div className="space-y-4">
+                  {searchResults.apps.length > 0 && (
+                    <div>
+                      <h4 className="mb-1 text-[10px] font-semibold tracking-wider text-[var(--nx-text-tertiary)] uppercase">
+                        Applications
+                      </h4>
+                      <div className="space-y-1">
+                        {searchResults.apps.map((app) => {
+                          const isPinnedToDock = dockPinnedIds.includes(app.id)
+                          return (
+                            <div
+                              key={app.id}
+                              onContextMenu={(e) => openAppMenu(e, app)}
+                              className="group flex items-center gap-1 rounded-xl pr-1 transition-colors hover:bg-[var(--nx-surface-glass)]"
+                            >
+                              <button
+                                type="button"
+                                draggable
+                                onDragStart={(e) => startAppDrag(e, app.id)}
+                                onClick={() => launch(app.id)}
+                                className="flex min-w-0 flex-1 items-center gap-3 px-2.5 py-2 text-left"
+                              >
+                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--nx-surface-glass-strong)] text-[var(--nx-accent-strong)]">
+                                  <OsIcon name={app.icon} className="h-4 w-4" />
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="truncate text-[13px] font-medium">{app.name}</div>
+                                  <div className="truncate text-[11px] text-[var(--nx-text-tertiary)]">
+                                    {app.description}
+                                  </div>
+                                </div>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onTogglePinApp(app.id)}
+                                className={`shrink-0 rounded-lg px-2 py-1 text-[11px] transition-opacity ${
+                                  isPinnedToDock
+                                    ? 'bg-[color-mix(in_srgb,var(--nx-accent)_16%,transparent)] text-[var(--nx-accent-strong)]'
+                                    : 'text-[var(--nx-text-secondary)] opacity-0 group-hover:opacity-100 hover:bg-[var(--nx-surface-glass-strong)]'
+                                }`}
+                              >
+                                {isPinnedToDock ? 'Pinned' : 'Pin'}
+                              </button>
                             </div>
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onTogglePinApp(app.id)}
-                          className={`shrink-0 rounded-lg px-2 py-1 text-[11px] transition-opacity ${
-                            isPinnedToDock
-                              ? 'bg-[color-mix(in_srgb,var(--nx-accent)_16%,transparent)] text-[var(--nx-accent-strong)]'
-                              : 'text-[var(--nx-text-secondary)] opacity-0 group-hover:opacity-100 hover:bg-[var(--nx-surface-glass-strong)]'
-                          }`}
-                        >
-                          {isPinnedToDock ? 'Pinned' : 'Pin'}
-                        </button>
+                          )
+                        })}
                       </div>
-                    )
-                  })}
+                    </div>
+                  )}
+                  {searchResults.files.length > 0 && (
+                    <div>
+                      <h4 className="mb-1 text-[10px] font-semibold tracking-wider text-[var(--nx-text-tertiary)] uppercase">
+                        Files and folders
+                      </h4>
+                      <div className="space-y-1">
+                        {searchResults.files.map(({ path, node, name, contentMatch }) => (
+                          <button
+                            key={path}
+                            type="button"
+                            onClick={() => openFileResult(path, node)}
+                            className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-[var(--nx-surface-glass)]"
+                          >
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--nx-surface-glass-strong)] text-[var(--nx-accent-strong)]">
+                              <OsIcon name={node.type === 'dir' ? 'folder' : 'notepad'} className="h-4 w-4" />
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block truncate text-[13px] font-medium">{name}</span>
+                              <span className="block truncate text-[11px] text-[var(--nx-text-tertiary)]">
+                                {contentMatch ? 'Content match · ' : node.type === 'dir' ? 'Folder · ' : 'File · '}
+                                {getParentPath(path)}
+                              </span>
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -194,16 +310,18 @@ function StartMenuPanel({
                     All Apps
                   </h3>
                   <span className="text-[10px] text-[var(--nx-text-tertiary)]">
-                    Right-click to pin to Dock
+                    Drag to desktop · Right-click for Dock
                   </span>
                 </div>
                 <div className="grid grid-cols-4 gap-2">
-                  {pinnedApps.map((app) => {
+                  {APP_REGISTRY.map((app) => {
                     const isPinnedToDock = dockPinnedIds.includes(app.id)
                     return (
                       <button
                         key={app.id}
                         type="button"
+                        draggable
+                        onDragStart={(e) => startAppDrag(e, app.id)}
                         onClick={() => launch(app.id)}
                         onContextMenu={(e) => openAppMenu(e, app)}
                         className="relative flex flex-col items-center justify-center gap-2 rounded-xl border border-transparent bg-[var(--nx-surface-glass)] px-1 py-3 transition-colors hover:border-[var(--nx-surface-border)] hover:bg-[var(--nx-surface-glass-strong)]"
@@ -241,6 +359,8 @@ function StartMenuPanel({
                       >
                         <button
                           type="button"
+                          draggable
+                          onDragStart={(e) => startAppDrag(e, app.id)}
                           onClick={() => launch(app.id)}
                           className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2 text-left"
                         >

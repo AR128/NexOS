@@ -80,15 +80,18 @@ export function BackupRestorePanel({ onEnvironmentRestored }: BackupRestorePanel
     setImportProgress(null)
     setImportPin('')
     setInspected(null)
-    setSelectedFile(file)
+    setSelectedFile(null)
 
     if (!file) return
 
     try {
       const info = await inspectBackupArchive(file)
+      setSelectedFile(file)
       setInspected(info)
     } catch (error: unknown) {
       setSelectedFile(null)
+      setInspected(null)
+      if (fileInputRef.current) fileInputRef.current.value = ''
       setImportError(error instanceof Error ? error.message : 'Unable to read backup archive.')
     }
   }
@@ -130,6 +133,9 @@ export function BackupRestorePanel({ onEnvironmentRestored }: BackupRestorePanel
       if (fileInputRef.current) fileInputRef.current.value = ''
       await onEnvironmentRestored()
     } catch (error: unknown) {
+      setSelectedFile(null)
+      setInspected(null)
+      if (fileInputRef.current) fileInputRef.current.value = ''
       setImportError(error instanceof Error ? error.message : 'Failed to restore backup archive.')
     } finally {
       setImportBusy(false)
