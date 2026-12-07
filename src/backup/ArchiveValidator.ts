@@ -21,6 +21,16 @@ export class ArchiveValidationError extends Error {
   }
 }
 
+export function validateNoNestedArchives(entries: ZipEntryInfo[]): void {
+  const nestedArchiveExtension = /\.(zip|rar|7z|tar|gz)$/i
+
+  for (const entry of entries) {
+    if (!entry.isDirectory && nestedArchiveExtension.test(entry.name)) {
+      throw new ArchiveValidationError('Nested archive files are not allowed.')
+    }
+  }
+}
+
 function hasControlChar(value: string): boolean {
   for (let i = 0; i < value.length; i++) {
     const code = value.charCodeAt(i)

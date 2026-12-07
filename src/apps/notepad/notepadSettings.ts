@@ -5,6 +5,7 @@ import {
 } from '../../storage/indexedDb'
 
 export interface NotepadSettings {
+  autoSave: boolean
   wordWrap: boolean
   showStatusBar: boolean
   fontSize: number
@@ -13,6 +14,7 @@ export interface NotepadSettings {
 }
 
 export const DEFAULT_NOTEPAD_SETTINGS: NotepadSettings = {
+  autoSave: false,
   wordWrap: true,
   showStatusBar: true,
   fontSize: 13,

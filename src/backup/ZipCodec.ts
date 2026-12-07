@@ -4,6 +4,7 @@ const EOCD_SIG = 0x06054b50
 const UTF8_FLAG = 0x0800
 const METHOD_STORE = 0
 const METHOD_DEFLATE = 8
+const MAX_CENTRAL_DIRECTORY_BYTES = 16 * 1024 * 1024
 
 const CRC32_TABLE = (() => {
   const table = new Uint32Array(256)
@@ -241,7 +242,7 @@ export class ZipReader {
     this.entries = entries
   }
 
-  static async open(blob: Blob, maxEntries = 20_000): Promise<ZipReader> {
+  static async open(blob: Blob, maxEntries = 10_000): Promise<ZipReader> {
     if (blob.size < 22) {
       throw new ZipFormatError('Selected file is not a valid ZIP archive (file too small).')
     }
@@ -277,6 +278,9 @@ export class ZipReader {
     }
     if (totalEntries > maxEntries) {
       throw new ZipFormatError(`Archive contains too many entries (${totalEntries} > ${maxEntries}).`)
+    }
+    if (cdSize > MAX_CENTRAL_DIRECTORY_BYTES) {
+      throw new ZipFormatError('ZIP central directory exceeds the maximum allowed size.')
     }
     if (cdOffset + cdSize > tailOffset + eocdPos) {
       throw new ZipFormatError('ZIP central directory bounds are invalid.')

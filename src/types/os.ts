@@ -101,6 +101,7 @@ export interface ContextMenuItem {
   shortcut?: string
   disabled?: boolean
   separatorBefore?: boolean
+  children?: ContextMenuItem[]
   onSelect: () => void
 }
 
@@ -110,7 +111,14 @@ export interface DesktopIconPosition {
 }
 
 export interface DesktopLayoutSettings {
-  iconPositions: Partial<Record<AppId, DesktopIconPosition>>
+  iconPositions: Partial<Record<string, DesktopIconPosition>>
+  hiddenItems?: string[]
+  appShortcuts?: DesktopAppShortcut[]
+}
+
+export interface DesktopAppShortcut {
+  id: string
+  appId: AppId
 }
 
 export interface TaskbarSettings {

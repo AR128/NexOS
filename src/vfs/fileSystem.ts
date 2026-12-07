@@ -21,6 +21,14 @@ export const VFS_STORAGE_KEY = 'nexos:vfs-tree'
 export const HOME_DIR = '/home/nexos'
 export const TRASH_DIR = '/home/nexos/.Trash'
 
+export function isPathInTrash(path: string | undefined): boolean {
+  return path === TRASH_DIR || Boolean(path?.startsWith(`${TRASH_DIR}/`))
+}
+
+function containsTrashDirectory(path: string): boolean {
+  return path === TRASH_DIR || TRASH_DIR.startsWith(`${path === '/' ? '' : path}/`)
+}
+
 let vfsCache: VfsTree = createInitialVfs()
 let initialization: Promise<void> | null = null
 let pendingWrite: Promise<void> = Promise.resolve()
@@ -50,6 +58,18 @@ export function getParentPath(path: string): string {
 
 export function getBaseName(path: string): string {
   return path === '/' ? '/' : path.slice(path.lastIndexOf('/') + 1)
+}
+
+export function getAvailableFileName(tree: VfsTree, directory: string, preferredName: string): string {
+  const getPath = (name: string) => `${directory === '/' ? '' : directory}/${name}`
+  if (!tree[getPath(preferredName)]) return preferredName
+
+  const extensionIndex = preferredName.lastIndexOf('.')
+  const stem = extensionIndex > 0 ? preferredName.slice(0, extensionIndex) : preferredName
+  const extension = extensionIndex > 0 ? preferredName.slice(extensionIndex) : ''
+  let suffix = 2
+  while (tree[getPath(`${stem}${suffix}${extension}`)]) suffix++
+  return `${stem}${suffix}${extension}`
 }
 
 export function resolvePath(cwd: string, target: string): string {
@@ -228,7 +248,7 @@ export function getDirectChildren(tree: VfsTree, dirPath: string): Array<{ name:
 
 export function createDirectory(tree: VfsTree, cwd: string, name: string): string | null {
   const target = resolvePath(cwd, name)
-  if (tree[target]) return null
+  if (isPathInTrash(target) || tree[target]) return null
   const parent = getParentPath(target)
   if (tree[parent]?.type !== 'dir') return null
   tree[target] = { type: 'dir', updatedAt: Date.now() }
@@ -239,7 +259,7 @@ export function createDirectory(tree: VfsTree, cwd: string, name: string): strin
 
 export function createFile(tree: VfsTree, cwd: string, name: string, content = '', mime = 'text/plain'): string | null {
   const target = resolvePath(cwd, name)
-  if (tree[target]) return null
+  if (isPathInTrash(target) || tree[target]) return null
   const parent = getParentPath(target)
   if (tree[parent]?.type !== 'dir') return null
   tree[target] = { type: 'file', content, mime, size: content.length, updatedAt: Date.now() }
@@ -249,6 +269,7 @@ export function createFile(tree: VfsTree, cwd: string, name: string, content = '
 }
 
 export function writeFile(tree: VfsTree, path: string, content: string, mime?: string): boolean {
+  if (isPathInTrash(path)) return false
   const node = tree[path]
   if (!node || node.type !== 'file') return false
   node.content = content
@@ -261,7 +282,7 @@ export function writeFile(tree: VfsTree, path: string, content: string, mime?: s
 }
 
 export function removePath(tree: VfsTree, path: string, recursive = false): boolean {
-  if (path === '/' || path === HOME_DIR) return false
+  if (path === '/' || path === HOME_DIR || containsTrashDirectory(path)) return false
   const node = tree[path]
   if (!node) return false
   if (node.type === 'dir' && !recursive) {
@@ -278,7 +299,15 @@ export function removePath(tree: VfsTree, path: string, recursive = false): bool
 
 export function renamePath(tree: VfsTree, path: string, newName: string): string | null {
   const node = tree[path]
-  if (!node || !newName.trim() || newName.includes('/') || newName === '.' || newName === '..') return null
+  if (
+    isPathInTrash(path) ||
+    containsTrashDirectory(path) ||
+    !node ||
+    !newName.trim() ||
+    newName.includes('/') ||
+    newName === '.' ||
+    newName === '..'
+  ) return null
   const destination = `${getParentPath(path) === '/' ? '' : getParentPath(path)}/${newName}`
   if (tree[destination] || destination === path) return null
   const prefix = `${path}/`
@@ -299,6 +328,11 @@ export function renamePath(tree: VfsTree, path: string, newName: string): string
 }
 
 export function copyPath(tree: VfsTree, source: string, destinationDir: string): string | null {
+  if (
+    isPathInTrash(source) ||
+    containsTrashDirectory(source) ||
+    isPathInTrash(destinationDir)
+  ) return null
   const node = tree[source]
   if (!node) return null
   const parent = tree[destinationDir]
@@ -323,12 +357,20 @@ export function copyPath(tree: VfsTree, source: string, destinationDir: string):
   return destination
 }
 
-export function movePath(
+function movePathInternal(
   tree: VfsTree,
   source: string,
   destinationDir: string,
-  destinationName = getBaseName(source),
+  destinationName: string,
+  allowTrashSource = false,
+  allowTrashDestination = false,
 ): string | null {
+  if (
+    (!allowTrashSource && isPathInTrash(source)) ||
+    (!allowTrashSource && containsTrashDirectory(source)) ||
+    (!allowTrashDestination && isPathInTrash(destinationDir))
+  ) return null
+
   const node = tree[source]
   if (!node || tree[destinationDir]?.type !== 'dir') return null
   if (
@@ -356,20 +398,34 @@ export function movePath(
   return destination
 }
 
+export function movePath(
+  tree: VfsTree,
+  source: string,
+  destinationDir: string,
+  destinationName = getBaseName(source),
+): string | null {
+  return movePathInternal(tree, source, destinationDir, destinationName)
+}
+
 export function moveToTrash(tree: VfsTree, path: string): string | null {
   if (
     path === '/' ||
     path === HOME_DIR ||
-    path === TRASH_DIR ||
+    containsTrashDirectory(path) ||
     path.startsWith(`${TRASH_DIR}/`)
   ) return null
   const node = tree[path]
   if (!node) return null
   if (!tree[TRASH_DIR]) tree[TRASH_DIR] = { type: 'dir', updatedAt: Date.now() }
-  const trashPath = `${TRASH_DIR}/${getBaseName(path)}`
-  if (tree[trashPath]) return null
+  const previousOriginalPath = node.originalPath
+  const trashName = getAvailableFileName(tree, TRASH_DIR, getBaseName(path))
   node.originalPath = path
-  return movePath(tree, path, TRASH_DIR)
+  const movedPath = movePathInternal(tree, path, TRASH_DIR, trashName, false, true)
+  if (!movedPath) {
+    if (previousOriginalPath === undefined) delete node.originalPath
+    else node.originalPath = previousOriginalPath
+  }
+  return movedPath
 }
 
 export function restoreFromTrash(tree: VfsTree, path: string): string | null {
@@ -379,7 +435,8 @@ export function restoreFromTrash(tree: VfsTree, path: string): string | null {
   const originalPath = node.originalPath
   let destinationDir = originalPath ? getParentPath(originalPath) : HOME_DIR
   if (tree[destinationDir]?.type !== 'dir') destinationDir = HOME_DIR
-  const destinationName = originalPath ? getBaseName(originalPath) : getBaseName(path)
-  return movePath(tree, path, destinationDir, destinationName)
+  const preferredName = originalPath ? getBaseName(originalPath) : getBaseName(path)
+  const destinationName = getAvailableFileName(tree, destinationDir, preferredName)
+  return movePathInternal(tree, path, destinationDir, destinationName, true)
 }
 

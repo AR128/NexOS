@@ -1,5 +1,11 @@
 import { APP_REGISTRY, DESKTOP_APPS } from '../data/apps'
-import type { AppId, DesktopIconPosition, DesktopLayoutSettings, TaskbarSettings } from '../types/os'
+import type {
+  AppId,
+  DesktopAppShortcut,
+  DesktopIconPosition,
+  DesktopLayoutSettings,
+  TaskbarSettings,
+} from '../types/os'
 import { getStoredValue, notifyStoredValueChanged, persistStoredValue } from './indexedDb'
 
 export const DESKTOP_LAYOUT_KEY = 'nexos:desktop-layout'
@@ -16,7 +22,7 @@ export const DEFAULT_PINNED_DOCK_IDS: AppId[] = [
 ]
 
 export function getDefaultDesktopLayout(): DesktopLayoutSettings {
-  const iconPositions: Partial<Record<AppId, DesktopIconPosition>> = {}
+  const iconPositions: Partial<Record<string, DesktopIconPosition>> = {}
   for (const app of DESKTOP_APPS) {
     if (app.desktopPosition) {
       iconPositions[app.id] = { ...app.desktopPosition }
@@ -32,17 +38,35 @@ export function getDefaultTaskbarSettings(): TaskbarSettings {
 export async function loadDesktopLayout(): Promise<DesktopLayoutSettings> {
   const defaults = getDefaultDesktopLayout()
   const stored = await getStoredValue<
-    Partial<DesktopLayoutSettings> | Partial<Record<AppId, DesktopIconPosition>>
+    Partial<DesktopLayoutSettings> | Partial<Record<string, DesktopIconPosition>>
   >(DESKTOP_LAYOUT_KEY)
   if (!stored || typeof stored !== 'object') {
     return defaults
   }
-  const positions =
-    'iconPositions' in stored && stored.iconPositions && typeof stored.iconPositions === 'object'
-      ? stored.iconPositions
-      : (stored as Partial<Record<AppId, DesktopIconPosition>>)
+  const storedSettings = stored as Partial<DesktopLayoutSettings>
+  const positions = (
+    storedSettings.iconPositions && typeof storedSettings.iconPositions === 'object'
+      ? storedSettings.iconPositions
+      : stored
+  ) as Partial<Record<string, DesktopIconPosition>>
+  const appShortcuts = Array.isArray(storedSettings.appShortcuts)
+    ? storedSettings.appShortcuts.filter(
+        (shortcut): shortcut is DesktopAppShortcut =>
+          Boolean(shortcut) &&
+          typeof shortcut === 'object' &&
+          typeof shortcut.id === 'string' &&
+          APP_REGISTRY.some((app) => app.id === shortcut.appId),
+      )
+    : []
   return {
     iconPositions: { ...defaults.iconPositions, ...positions },
+    hiddenItems:
+      storedSettings.iconPositions &&
+      typeof storedSettings.iconPositions === 'object' &&
+      Array.isArray(storedSettings.hiddenItems)
+        ? storedSettings.hiddenItems.filter((id): id is string => typeof id === 'string')
+        : [],
+    appShortcuts,
   }
 }
 

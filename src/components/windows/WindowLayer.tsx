@@ -65,6 +65,7 @@ export function WindowLayer({
           <ErrorBoundary area={win.title} onClose={() => onClose(win.id)}>
             <AppContent
               appId={win.appId}
+              isActive={win.id === activeWindowId}
               filePath={win.filePath}
               settings={settings}
               onOpenApp={onOpenApp}
