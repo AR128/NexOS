@@ -10,11 +10,13 @@ import {
 } from '../../vfs/fileSystem'
 
 export { formatPromptPath, loadVfs, resolvePath } from '../../vfs/fileSystem'
+export { saveVfs } from '../../vfs/fileSystem'
 export type { VfsNode, VfsTree } from '../../vfs/fileSystem'
 
 export interface ShellContext {
   cwd: string
   history: string[]
+  sourceDepth?: number
   settings: ThemeSettings
   onSetTheme: (theme: ThemeMode) => void
   onSetWallpaper: (wallpaper: WallpaperPreset) => void
@@ -26,6 +28,7 @@ export interface ShellResult {
   output: string[]
   nextCwd: string
   clearScreen?: boolean
+  editor?: { filePath: string; content: string }
 }
 
 const BOOT_TIME = Date.now()
@@ -81,15 +84,18 @@ export const COMMAND_NAMES = [
   'cd',
   'pwd',
   'cat',
+  'nano',
   'touch',
   'mkdir',
   'rm',
   'echo',
   'tree',
   'clear',
+  'source',
   'whoami',
   'hostname',
   'uname',
+  'which',
   'uptime',
   'date',
   'neofetch',
@@ -154,6 +160,104 @@ export function executeShellCommand(
     return { output: [], nextCwd: ctx.cwd, clearScreen: true }
   }
 
+  if (cmd === 'nano') {
+    const fileArg = args.join(' ')
+    if (!fileArg) {
+      return {
+        output: [`${ANSI.red}nano: missing filename${ANSI.reset}`],
+        nextCwd: ctx.cwd,
+      }
+    }
+
+    const filePath = resolvePath(ctx.cwd, fileArg)
+    const parentPath = filePath.slice(0, filePath.lastIndexOf('/')) || '/'
+    const node = tree[filePath]
+    if (node?.type === 'dir') {
+      return {
+        output: [`${ANSI.red}nano: '${fileArg}' is a directory${ANSI.reset}`],
+        nextCwd: ctx.cwd,
+      }
+    }
+    if (tree[parentPath]?.type !== 'dir') {
+      return {
+        output: [`${ANSI.red}nano: '${fileArg}': No such directory${ANSI.reset}`],
+        nextCwd: ctx.cwd,
+      }
+    }
+
+    return {
+      output: [],
+      nextCwd: ctx.cwd,
+      editor: { filePath, content: node?.content ?? '' },
+    }
+  }
+
+  if (cmd === 'source') {
+    const fileArg = args.join(' ')
+    if (!fileArg) {
+      return {
+        output: [`${ANSI.red}source: filename argument required${ANSI.reset}`],
+        nextCwd: ctx.cwd,
+      }
+    }
+
+    if ((ctx.sourceDepth ?? 0) >= 16) {
+      return {
+        output: [`${ANSI.red}source: maximum script nesting depth exceeded${ANSI.reset}`],
+        nextCwd: ctx.cwd,
+      }
+    }
+
+    const filePath = resolvePath(ctx.cwd, fileArg)
+    const node = tree[filePath]
+    if (!node) {
+      return {
+        output: [`${ANSI.red}source: ${fileArg}: No such file or directory${ANSI.reset}`],
+        nextCwd: ctx.cwd,
+      }
+    }
+    if (node.type !== 'file') {
+      return {
+        output: [`${ANSI.red}source: ${fileArg}: Is a directory${ANSI.reset}`],
+        nextCwd: ctx.cwd,
+      }
+    }
+
+    const output: string[] = []
+    let nextCwd = ctx.cwd
+    let clearScreen = false
+    const scriptContext = {
+      ...ctx,
+      sourceDepth: (ctx.sourceDepth ?? 0) + 1,
+    }
+    const scriptLines = (node.content ?? '').split(/\r?\n/)
+    for (const [index, rawLine] of scriptLines.entries()) {
+      const command = rawLine.trim()
+      if (!command || command.startsWith('#')) continue
+
+      const result = executeShellCommand(
+        command,
+        { ...scriptContext, cwd: nextCwd },
+        tree,
+      )
+      nextCwd = result.nextCwd
+      if (result.editor) {
+        output.push(
+          `${ANSI.red}source: line ${index + 1}: interactive editors cannot run from scripts${ANSI.reset}`,
+        )
+        continue
+      }
+      if (result.clearScreen) {
+        output.length = 0
+        clearScreen = true
+      } else {
+        output.push(...result.output)
+      }
+    }
+
+    return { output, nextCwd, clearScreen }
+  }
+
   if (cmd === 'help') {
     return {
       nextCwd: ctx.cwd,
@@ -163,12 +267,14 @@ export function executeShellCommand(
         `  ${ANSI.green}cd${ANSI.reset} [dir]             Change directory (~, .., / supported)`,
         `  ${ANSI.green}pwd${ANSI.reset}                  Print working directory`,
         `  ${ANSI.green}cat${ANSI.reset} <file>           Display file contents`,
+        `  ${ANSI.green}nano${ANSI.reset} <file>          Edit or create a file`,
         `  ${ANSI.green}touch${ANSI.reset} <file>         Create an empty file`,
         `  ${ANSI.green}mkdir${ANSI.reset} <dir>          Create a new directory`,
         `  ${ANSI.green}rm${ANSI.reset} [-r] <path>       Remove a file or directory`,
         `  ${ANSI.green}echo${ANSI.reset} <text> [> file] Print text or write/append (>>) to a file`,
         `  ${ANSI.green}tree${ANSI.reset} [dir]           Show directory tree`,
         `  ${ANSI.green}clear${ANSI.reset}                Clear terminal screen`,
+        `  ${ANSI.green}source${ANSI.reset} <file>        Run commands from a script in this session`,
         `  ${ANSI.green}date${ANSI.reset} / ${ANSI.green}uptime${ANSI.reset}        Show date or session uptime`,
         `  ${ANSI.green}whoami${ANSI.reset} / ${ANSI.green}uname${ANSI.reset}       Show user and system info`,
         `  ${ANSI.green}neofetch${ANSI.reset}             Display NexOS system summary`,
@@ -177,6 +283,7 @@ export function executeShellCommand(
         `  ${ANSI.green}wallpaper${ANSI.reset} [preset]   Switch desktop wallpaper`,
         `  ${ANSI.green}open${ANSI.reset} <app>           Launch a NexOS app (e.g. open notes)`,
         `  ${ANSI.green}history${ANSI.reset}              Show command history`,
+        `  ${ANSI.green}which${ANSI.reset} <cmd>          Locate a command in PATH`,
         `  ${ANSI.green}exit${ANSI.reset}                 Close Terminal window`,
       ],
     }
@@ -191,7 +298,28 @@ export function executeShellCommand(
   }
 
   if (cmd === 'hostname') {
-    return { output: ['nexos-web'], nextCwd: ctx.cwd }
+    const etcHost = tree['/etc/hostname']?.type === 'file'
+      ? tree['/etc/hostname'].content?.trim()
+      : ''
+    return { output: [etcHost || 'nexos-web'], nextCwd: ctx.cwd }
+  }
+
+  if (cmd === 'which') {
+    const target = args[0]
+    if (!target) {
+      return { output: [`${ANSI.red}which: missing command argument${ANSI.reset}`], nextCwd: ctx.cwd }
+    }
+    const pathDirs = ['/usr/local/bin', '/usr/bin', '/bin']
+    for (const dir of pathDirs) {
+      const candidate = `${dir}/${target}`
+      if (tree[candidate]?.type === 'file') {
+        return { output: [candidate], nextCwd: ctx.cwd }
+      }
+    }
+    if (COMMAND_NAMES.includes(target)) {
+      return { output: [`${target}: shell built-in command`], nextCwd: ctx.cwd }
+    }
+    return { output: [`${ANSI.red}${target} not found in /usr/local/bin:/usr/bin:/bin${ANSI.reset}`], nextCwd: ctx.cwd }
   }
 
   if (cmd === 'uname') {
@@ -481,10 +609,13 @@ export function executeShellCommand(
   }
 
   if (cmd === 'neofetch') {
+    const hostName =
+      (tree['/etc/hostname']?.type === 'file' ? tree['/etc/hostname'].content?.trim() : '') ||
+      'nexos-web'
     return {
       nextCwd: ctx.cwd,
       output: [
-        `${ANSI.brightCyan}   _  __           ____  _____ ${ANSI.reset}  ${ANSI.bold}nexos@nexos-web${ANSI.reset}`,
+        `${ANSI.brightCyan}   _  __           ____  _____ ${ANSI.reset}  ${ANSI.bold}nexos@${hostName}${ANSI.reset}`,
         `${ANSI.brightCyan}  / |/ /___  _  __/ __ \\/ ___/ ${ANSI.reset}  ---------------`,
         `${ANSI.brightCyan} /    // -_)| |/_/ /_/ /\\__ \\  ${ANSI.reset}  ${ANSI.cyan}OS:${ANSI.reset} NexOS 1.0 (Browser Desktop)`,
         `${ANSI.brightCyan}/_/|_/ \\__/ />  <\\____/___/ /  ${ANSI.reset}  ${ANSI.cyan}Shell:${ANSI.reset} xterm.js + NexShell`,
@@ -498,6 +629,51 @@ export function executeShellCommand(
   if (cmd === 'exit') {
     ctx.onCloseTerminal()
     return { output: [], nextCwd: ctx.cwd }
+  }
+
+  // Execute script by explicit path or from PATH (/usr/local/bin, /usr/bin, /bin)
+  const scriptPath =
+    cmd.startsWith('/') || cmd.startsWith('./') || cmd.startsWith('../')
+      ? resolvePath(ctx.cwd, cmd)
+      : ['/usr/local/bin', '/usr/bin', '/bin']
+          .map((dir) => `${dir}/${cmd}`)
+          .find((candidate) => tree[candidate]?.type === 'file')
+
+  if (scriptPath && tree[scriptPath]?.type === 'file') {
+    const content = tree[scriptPath].content ?? ''
+    const depth = ctx.sourceDepth ?? 0
+    if (depth >= 8) {
+      return { output: [`${ANSI.red}${cmd}: maximum script recursion depth exceeded${ANSI.reset}`], nextCwd: ctx.cwd }
+    }
+    const lines = content
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith('#'))
+
+    if (lines.length === 0) {
+      return {
+        output: [`${ANSI.gray}${scriptPath}: NexOS built-in stub${ANSI.reset}`],
+        nextCwd: ctx.cwd,
+      }
+    }
+
+    let currentCwd = ctx.cwd
+    const output: string[] = []
+    let clearScreen = false
+    for (const scriptLine of lines) {
+      const res = executeShellCommand(
+        scriptLine,
+        { ...ctx, cwd: currentCwd, sourceDepth: depth + 1 },
+        tree,
+      )
+      currentCwd = res.nextCwd
+      if (res.clearScreen) {
+        clearScreen = true
+        output.length = 0
+      }
+      output.push(...res.output)
+    }
+    return { output, nextCwd: currentCwd, clearScreen }
   }
 
   return {

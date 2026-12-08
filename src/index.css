@@ -170,6 +170,78 @@ body,
   background: transparent;
 }
 .nx-scroll::-webkit-scrollbar-thumb {
-  background: var(--nx-surface-border-strong);
+  background: var(--nx-surface-border);
   border-radius: 999px;
+}
+.nx-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--nx-surface-border-strong);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--nx-accent) 32%, transparent);
+  color: var(--nx-text-primary);
+}
+
+@keyframes nx-flyout-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.nx-flyout-in {
+  animation: nx-flyout-in 130ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nx-flyout-in {
+    animation: none;
+  }
+}
+
+/* ---- Terminal Scrollbar & Viewport Rules ---- */
+.nx-tablist-scroll {
+  scrollbar-width: none;
+}
+.nx-tablist-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.nx-terminal .xterm .xterm-viewport {
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  scrollbar-width: none !important;
+}
+.nx-terminal .xterm .xterm-viewport::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.nx-terminal .xterm .xterm-scrollable-element > .scrollbar.horizontal,
+.nx-terminal .xterm .xterm-scrollable-element > .shadow {
+  display: none !important;
+}
+
+.nx-terminal .xterm .xterm-scrollable-element > .scrollbar.vertical {
+  width: 8px !important;
+  right: 2px !important;
+  opacity: 0 !important;
+  pointer-events: none;
+  transition: opacity 200ms ease !important;
+}
+
+.nx-terminal.nx-term-scrolling .xterm .xterm-scrollable-element > .scrollbar.vertical {
+  opacity: 1 !important;
+  pointer-events: auto;
+}
+
+.nx-terminal .xterm .xterm-scrollable-element > .scrollbar.vertical > .slider {
+  width: 5px !important;
+  left: 1.5px !important;
+  border-radius: 999px !important;
 }

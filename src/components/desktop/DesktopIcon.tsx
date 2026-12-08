@@ -69,10 +69,10 @@ export function DesktopIcon({
           : 'transition-[left,top,background-color] duration-150'
       } ${
         selected
-          ? 'bg-white/15 backdrop-blur-sm'
+          ? 'bg-[color-mix(in_srgb,var(--nx-accent)_20%,transparent)] ring-1 ring-[color-mix(in_srgb,var(--nx-accent)_55%,transparent)] backdrop-blur-sm'
           : dropTarget
             ? 'bg-[color-mix(in_srgb,var(--nx-accent)_24%,transparent)] ring-1 ring-[var(--nx-accent)]'
-            : 'hover:bg-white/[0.07]'
+            : 'hover:bg-[var(--nx-surface-glass)]'
       }`}
     >
       <div className="flex h-11 w-11 items-center justify-center text-[var(--nx-text-primary)] drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)] transition-transform duration-150 group-hover:scale-105">

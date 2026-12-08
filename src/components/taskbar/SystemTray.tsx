@@ -143,7 +143,7 @@ export function SystemTray({
           ref={panelRef}
           role="dialog"
           aria-label="Quick Settings"
-          className="nx-glass-panel fixed top-11 right-3 z-[95] w-[min(350px,calc(100vw-24px))] overflow-hidden rounded-2xl"
+          className="nx-glass-panel nx-flyout-in fixed top-11 right-3 z-[95] w-[min(350px,calc(100vw-24px))] overflow-hidden rounded-2xl"
         >
           <div className="flex items-center justify-between px-4 py-3">
             <h3 className="text-[14px] font-semibold">Quick Settings</h3>
@@ -282,7 +282,7 @@ export function SystemTray({
           ref={panelRef}
           role="dialog"
           aria-label="Notification Center"
-          className="nx-glass-panel fixed top-11 right-3 z-[95] flex max-h-[480px] w-[min(350px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl"
+          className="nx-glass-panel nx-flyout-in fixed top-11 right-3 z-[95] flex max-h-[480px] w-[min(350px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl"
         >
           <div className="flex items-center justify-between px-4 py-3">
             <h3 className="text-[14px] font-semibold">Notifications</h3>
@@ -365,7 +365,7 @@ export function SystemTray({
           ref={panelRef}
           role="dialog"
           aria-label="Calendar and Clock"
-          className="nx-glass-panel fixed top-11 right-3 z-[95] w-[min(310px,calc(100vw-24px))] overflow-hidden rounded-2xl p-4"
+          className="nx-glass-panel nx-flyout-in fixed top-11 right-3 z-[95] w-[min(310px,calc(100vw-24px))] overflow-hidden rounded-2xl p-4"
         >
           <div className="pb-3">
             <div className="font-mono text-[28px] leading-none font-semibold tabular-nums">

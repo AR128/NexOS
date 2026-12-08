@@ -50,6 +50,30 @@ export function RecycleBinApp() {
     }
   }
 
+  const restoreAllItems = () => {
+    const next = loadVfs()
+    let failedCount = 0
+    for (const item of getDirectChildren(next, TRASH_DIR)) {
+      if (!restoreFromTrash(next, item.path)) failedCount++
+    }
+    setTree(next)
+    setRestoreError(
+      failedCount > 0
+        ? `Unable to restore ${failedCount} item${failedCount === 1 ? '' : 's'}.`
+        : null,
+    )
+  }
+
+  const deleteItemPermanently = (path: string) => {
+    const next = loadVfs()
+    if (removePath(next, path, true)) {
+      setTree(next)
+      setRestoreError(null)
+    } else {
+      setRestoreError('Unable to permanently remove this item.')
+    }
+  }
+
   const emptyTrash = () => {
     const next = loadVfs()
     let failedCount = 0
@@ -100,61 +124,83 @@ export function RecycleBinApp() {
           }
         }}
         onDrop={handleDrop}
-        className={`flex h-full flex-col p-4 ${isDropTarget ? 'ring-2 ring-inset ring-[var(--nx-accent)]' : ''}`}
+        className={`flex h-full flex-col ${isDropTarget ? 'ring-2 ring-inset ring-[var(--nx-accent)]' : ''}`}
       >
-        <div className="mb-3 flex items-center justify-between">
+        <div className="flex items-center justify-between border-b border-[var(--nx-surface-border)] bg-[var(--nx-surface-glass)] px-4 py-2.5">
           <div className="flex items-center gap-2">
-            <OsIcon name="trash" className="h-5 w-5 text-[var(--nx-text-tertiary)]" />
-            <span className="text-sm font-medium">{items.length} items</span>
+            <OsIcon name="trash" className="h-4 w-4 text-[var(--nx-text-secondary)]" />
+            <span className="text-xs font-medium">
+              {items.length} {items.length === 1 ? 'item' : 'items'} in Trash
+            </span>
           </div>
-          <button
-            type="button"
-            onClick={() => setConfirmEmptyOpen(true)}
-            disabled={items.length === 0}
-            className="rounded-lg border border-[var(--nx-surface-border)] px-3 py-1.5 text-xs hover:bg-[var(--nx-surface-glass)] disabled:opacity-40"
-          >
-            Empty Recycle Bin
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={restoreAllItems}
+              disabled={items.length === 0}
+              className="rounded-lg border border-[var(--nx-surface-border)] bg-[var(--nx-surface-glass)] px-2.5 py-1 text-xs transition-colors hover:bg-[var(--nx-surface-glass-strong)] disabled:opacity-40"
+            >
+              Restore All
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmEmptyOpen(true)}
+              disabled={items.length === 0}
+              className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-xs text-rose-400 transition-colors hover:bg-rose-500/20 disabled:opacity-40"
+            >
+              Empty Bin
+            </button>
+          </div>
         </div>
+        <div className="nx-scroll flex-1 overflow-y-auto p-4">
         {restoreError && (
           <div role="alert" className="mb-3 flex items-start justify-between gap-3 rounded-lg border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs text-[var(--nx-text-secondary)]">
             <span>{restoreError}</span>
             <button type="button" onClick={() => setRestoreError(null)} aria-label="Dismiss restore error" className="shrink-0 text-rose-300">
-              ×
+              &times;
             </button>
           </div>
         )}
         {items.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center text-xs text-[var(--nx-text-tertiary)]">
-            Recycle Bin is empty
+          <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-[var(--nx-text-tertiary)]">
+            <OsIcon name="trash" className="h-10 w-10 opacity-35" />
+            <div className="text-sm font-medium text-[var(--nx-text-secondary)]">Recycle Bin is empty</div>
+            <div className="text-[11px]">Drag files here or delete items from File Explorer.</div>
           </div>
         ) : (
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             {items.map((item) => (
-              <div key={item.path} className="flex items-center rounded-lg border border-[var(--nx-surface-border)] px-3 py-2">
-                <OsIcon name={item.node.type === 'dir' ? 'folder' : 'notepad'} className="mr-2 h-4 w-4 text-[var(--nx-accent-strong)]" />
+              <div key={item.path} className="group flex items-center gap-2 rounded-xl border border-[var(--nx-surface-border)] bg-[var(--nx-surface-glass)] px-3 py-2 transition-colors hover:bg-[var(--nx-surface-glass-strong)]">
+                <OsIcon name={item.node.type === 'dir' ? 'folder' : 'notepad'} className="h-4 w-4 shrink-0 text-[var(--nx-accent-strong)]" />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-xs">
+                    <div className="truncate text-xs font-medium">
                       {item.node.originalPath ? getBaseName(item.node.originalPath) : item.name}
                     </div>
                     <div className="truncate text-[10px] text-[var(--nx-text-tertiary)]">
-                      Location: {item.node.originalPath ? getParentPath(item.node.originalPath) : 'Unknown'}
-                    </div>
-                    <div className="text-[10px] text-[var(--nx-text-tertiary)]">
-                      Moved: {new Date(item.node.updatedAt).toLocaleString()}
+                      {item.node.originalPath ? getParentPath(item.node.originalPath) : 'Unknown'} · {new Date(item.node.updatedAt).toLocaleString()}
                     </div>
                   </div>
                 <button
                   type="button"
                   onClick={() => restoreItem(item.path)}
-                  className="rounded px-2 py-1 text-xs hover:bg-[var(--nx-surface-glass)]"
+                  className="rounded-lg border border-[var(--nx-surface-border)] px-2.5 py-1 text-xs transition-colors hover:bg-[var(--nx-surface-glass)]"
                 >
                   Restore
+                </button>
+                <button
+                  type="button"
+                  title="Delete permanently"
+                  aria-label="Delete permanently"
+                  onClick={() => deleteItemPermanently(item.path)}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg text-sm text-[var(--nx-text-tertiary)] transition-colors hover:bg-rose-500/20 hover:text-rose-400"
+                >
+                  &times;
                 </button>
               </div>
             ))}
           </div>
         )}
+        </div>
       </div>
       <DialogBox
         open={confirmEmptyOpen}

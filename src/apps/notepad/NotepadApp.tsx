@@ -39,6 +39,7 @@ export function NotepadApp({ filePath }: NotepadAppProps) {
   const [cursorLine, setCursorLine] = useState(1)
   const [cursorColumn, setCursorColumn] = useState(1)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const lineNumbersRef = useRef<HTMLDivElement>(null)
   const isReadOnly = isPathInTrash(currentPath)
 
   const showOperationError = useCallback((source: string, title: string, error: unknown) => {
@@ -281,33 +282,41 @@ export function NotepadApp({ filePath }: NotepadAppProps) {
 
   return (
     <div className="relative flex h-full min-h-0 flex-col text-[var(--nx-text-primary)]">
-      <div className="flex items-center gap-1 border-b border-[var(--nx-surface-border)] px-2 py-1.5">
-        <button type="button" onClick={() => setOpenFilePicker(true)} className="rounded px-2 py-1 text-xs hover:bg-[var(--nx-surface-glass)]">
+      <div className="flex items-center gap-1 border-b border-[var(--nx-surface-border)] bg-[var(--nx-surface-glass)] px-2.5 py-1.5">
+        <button type="button" onClick={() => setOpenFilePicker(true)} className="rounded-md px-2.5 py-1 text-xs transition-colors hover:bg-[var(--nx-surface-glass-strong)]">
           Open
         </button>
-        <button type="button" onClick={newFile} className="rounded px-2 py-1 text-xs hover:bg-[var(--nx-surface-glass)]">
+        <button type="button" onClick={newFile} className="rounded-md px-2.5 py-1 text-xs transition-colors hover:bg-[var(--nx-surface-glass-strong)]">
           New
         </button>
-        <button type="button" onClick={saveFile} disabled={isReadOnly} className="rounded px-2 py-1 text-xs hover:bg-[var(--nx-surface-glass)] disabled:opacity-40">
+        <button type="button" onClick={saveFile} disabled={isReadOnly} className="rounded-md px-2.5 py-1 text-xs font-medium transition-colors hover:bg-[var(--nx-surface-glass-strong)] disabled:opacity-40">
           Save
         </button>
-        <button type="button" onClick={() => setSaveAsOpen(true)} disabled={isReadOnly} className="rounded px-2 py-1 text-xs hover:bg-[var(--nx-surface-glass)] disabled:opacity-40">
+        <button type="button" onClick={() => setSaveAsOpen(true)} disabled={isReadOnly} className="rounded-md px-2.5 py-1 text-xs transition-colors hover:bg-[var(--nx-surface-glass-strong)] disabled:opacity-40">
           Save As
         </button>
-        <div className="mx-1 h-5 w-px bg-[var(--nx-surface-border)]" />
-        <span className="truncate text-xs text-[var(--nx-text-secondary)]">
+        <div className="mx-1.5 h-4 w-px bg-[var(--nx-surface-border)]" />
+        <span className="truncate font-mono text-[11px] text-[var(--nx-text-secondary)]">
           {currentPath ? currentPath : 'Untitled'}
-          {dirty ? ' •' : ''}
         </span>
+        {dirty && (
+          <span className="shrink-0 rounded-full bg-[color-mix(in_srgb,var(--nx-accent)_18%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--nx-accent-strong)]">
+            Unsaved
+          </span>
+        )}
         {isReadOnly && (
-          <span className="shrink-0 text-[10px] text-[var(--nx-text-tertiary)]">
+          <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] text-amber-300">
             Read-only · restore to edit
           </span>
         )}
         <button
           type="button"
           onClick={() => setSettingsOpen((open) => !open)}
-          className="ml-auto rounded px-2 py-1 text-xs hover:bg-[var(--nx-surface-glass)]"
+          className={`ml-auto rounded-md px-2.5 py-1 text-xs transition-colors ${
+            settingsOpen
+              ? 'bg-[var(--nx-accent)] font-medium text-[var(--nx-text-on-accent)]'
+              : 'hover:bg-[var(--nx-surface-glass-strong)]'
+          }`}
         >
           Settings
         </button>
@@ -316,7 +325,9 @@ export function NotepadApp({ filePath }: NotepadAppProps) {
       <div className="flex min-h-0 flex-1">
         {settings.lineNumbers && (
           <div
-            className="select-none border-r border-[var(--nx-surface-border)] bg-[var(--nx-inset-bg)] px-2 pt-3 text-right font-mono text-[11px] leading-[1.55] text-[var(--nx-text-tertiary)]"
+            ref={lineNumbersRef}
+            style={{ fontSize: settings.fontSize }}
+            className="select-none overflow-hidden border-r border-[var(--nx-surface-border)] bg-[var(--nx-inset-bg)] px-2.5 py-3 text-right font-mono leading-[1.55] text-[var(--nx-text-tertiary)]"
             aria-hidden="true"
           >
             {Array.from({ length: lineCount }, (_, index) => (
@@ -329,6 +340,27 @@ export function NotepadApp({ filePath }: NotepadAppProps) {
           value={content}
           readOnly={isReadOnly}
           onFocus={() => setSettingsOpen(false)}
+          onScroll={(event) => {
+            if (lineNumbersRef.current) {
+              lineNumbersRef.current.scrollTop = event.currentTarget.scrollTop
+            }
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Tab' && !isReadOnly) {
+              event.preventDefault()
+              const target = event.currentTarget
+              const start = target.selectionStart
+              const end = target.selectionEnd
+              const spaces = ' '.repeat(settings.tabSize)
+              const next = `${content.slice(0, start)}${spaces}${content.slice(end)}`
+              setContent(next)
+              setDirty(true)
+              window.requestAnimationFrame(() => {
+                target.selectionStart = target.selectionEnd = start + spaces.length
+                updateCursor()
+              })
+            }
+          }}
           onChange={(event) => {
             setContent(event.target.value)
             setDirty(true)
@@ -344,14 +376,14 @@ export function NotepadApp({ filePath }: NotepadAppProps) {
       </div>
 
       {settings.showStatusBar && (
-        <div className="flex items-center justify-between border-t border-[var(--nx-surface-border)] px-3 py-1 text-[10px] text-[var(--nx-text-tertiary)]">
-          <span>{words} words · {lineCount} lines</span>
-          <span>Ln {cursorLine}, Col {cursorColumn}</span>
+        <div className="flex items-center justify-between border-t border-[var(--nx-surface-border)] bg-[var(--nx-surface-glass)] px-3 py-1 text-[11px] text-[var(--nx-text-tertiary)] select-none">
+          <span>{words} words · {lineCount} lines · {content.length} chars</span>
+          <span className="font-mono">Ln {cursorLine}, Col {cursorColumn}</span>
         </div>
       )}
 
       {settingsOpen && (
-        <aside className="absolute right-2 top-10 z-20 w-52 rounded-xl border border-[var(--nx-surface-border)] bg-[var(--nx-panel-bg-solid)] p-3 shadow-xl">
+        <aside className="nx-flyout-in absolute right-2 top-11 z-20 w-56 rounded-xl border border-[var(--nx-surface-border-strong)] bg-[var(--nx-panel-bg)] p-3.5 shadow-2xl backdrop-blur-xl">
           <div className="mb-3 text-xs font-semibold">Notepad settings</div>
           <label className="flex cursor-pointer items-center justify-between py-1.5 text-xs">
             <span>Word wrap</span>

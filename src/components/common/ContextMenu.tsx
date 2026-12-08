@@ -38,7 +38,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
       ref={menuRef}
       role="menu"
       style={{ left: `${Math.max(8, clampedX)}px`, top: `${Math.max(8, clampedY)}px` }}
-      className="nx-glass-panel fixed z-[100] w-56 rounded-xl p-1.5 text-[var(--nx-text-primary)] animate-in fade-in duration-100"
+      className="nx-glass-panel nx-flyout-in fixed z-[100] w-56 rounded-xl border-[var(--nx-surface-border-strong)] p-1.5 text-[var(--nx-text-primary)]"
     >
       {items.map((item) => (
         <div
@@ -87,7 +87,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
           {item.children?.length && openSubmenu === item.id && (
             <div
               role="menu"
-              className="nx-glass-panel absolute top-0 z-[101] w-56 rounded-xl p-1.5 text-[var(--nx-text-primary)]"
+              className="nx-glass-panel nx-flyout-in absolute top-0 z-[101] w-56 rounded-xl border-[var(--nx-surface-border-strong)] p-1.5 text-[var(--nx-text-primary)]"
               style={{
                 left: opensSubmenuLeft ? 'auto' : 'calc(100% - 4px)',
                 right: opensSubmenuLeft ? 'calc(100% - 4px)' : 'auto',
