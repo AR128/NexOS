@@ -70,6 +70,9 @@ export function WindowLayer({
               settings={settings}
               onOpenApp={onOpenApp}
               onCloseWindow={() => onClose(win.id)}
+              onMinimizeWindow={() => onMinimize(win.id)}
+              onToggleMaximizeWindow={() => onToggleMaximize(win.id)}
+              isWindowMaximized={win.maximized}
               onSetTheme={onSetTheme}
               onSetAccent={onSetAccent}
               onSetWallpaper={onSetWallpaper}

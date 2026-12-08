@@ -191,11 +191,11 @@ function StartMenuPanel({
         role="dialog"
         aria-label="Start menu"
         onClick={() => setContextMenu(null)}
-        className="nx-glass-panel fixed top-11 left-3 z-[90] flex max-h-[540px] w-[min(390px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl"
+        className="nx-glass-panel nx-flyout-in fixed top-11 left-3 z-[90] flex max-h-[540px] w-[min(390px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl"
       >
         {/* Search */}
-        <div className="mx-4 mt-4 mb-2 flex h-10 shrink-0 items-center gap-2.5 rounded-xl border border-[var(--nx-surface-border)] bg-[var(--nx-surface-glass)] px-3">
-          <OsIcon name="search" className="h-4 w-4 text-[var(--nx-text-tertiary)]" />
+        <div className="mx-4 mt-4 mb-2 flex h-10 shrink-0 items-center gap-2.5 rounded-xl border border-[var(--nx-surface-border)] bg-[var(--nx-surface-glass)] px-3 transition-colors focus-within:border-[var(--nx-accent)]">
+          <OsIcon name="search" className="h-4 w-4 shrink-0 text-[var(--nx-text-tertiary)]" />
           <input
             ref={searchInputRef}
             type="search"
@@ -205,9 +205,22 @@ function StartMenuPanel({
               setVfsTree({ ...loadVfs() })
             }}
             onKeyDown={handleSearchKeyDown}
-            placeholder="Search apps, files, folders, and file contents..."
+            placeholder="Search apps, files, and contents..."
             className="h-full flex-1 bg-transparent text-[13px] text-[var(--nx-text-primary)] placeholder:text-[var(--nx-text-tertiary)] focus:outline-none"
           />
+          {query && (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => {
+                setQuery('')
+                searchInputRef.current?.focus()
+              }}
+              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-xs text-[var(--nx-text-tertiary)] hover:bg-[var(--nx-surface-glass-strong)] hover:text-[var(--nx-text-primary)]"
+            >
+              &times;
+            </button>
+          )}
         </div>
 
         {/* Body */}
@@ -324,7 +337,7 @@ function StartMenuPanel({
                         onDragStart={(e) => startAppDrag(e, app.id)}
                         onClick={() => launch(app.id)}
                         onContextMenu={(e) => openAppMenu(e, app)}
-                        className="relative flex flex-col items-center justify-center gap-2 rounded-xl border border-transparent bg-[var(--nx-surface-glass)] px-1 py-3 transition-colors hover:border-[var(--nx-surface-border)] hover:bg-[var(--nx-surface-glass-strong)]"
+                        className="relative flex flex-col items-center justify-center gap-2 rounded-xl border border-transparent bg-[var(--nx-surface-glass)] px-1 py-3 transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--nx-surface-border)] hover:bg-[var(--nx-surface-glass-strong)]"
                       >
                         {isPinnedToDock && (
                           <span
@@ -344,52 +357,54 @@ function StartMenuPanel({
                 </div>
               </div>
 
-              <div>
-                <h3 className="mb-2 text-[11px] font-semibold tracking-wider text-[var(--nx-text-tertiary)] uppercase">
-                  Recent
-                </h3>
-                <div className="space-y-1">
-                  {recentApps.map((app) => {
-                    const isPinnedToDock = dockPinnedIds.includes(app.id)
-                    return (
-                      <div
-                        key={app.id}
-                        onContextMenu={(e) => openAppMenu(e, app)}
-                        className="group flex items-center gap-1 rounded-xl pr-1 transition-colors hover:bg-[var(--nx-surface-glass)]"
-                      >
-                        <button
-                          type="button"
-                          draggable
-                          onDragStart={(e) => startAppDrag(e, app.id)}
-                          onClick={() => launch(app.id)}
-                          className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2 text-left"
+              {recentApps.length > 0 && (
+                <div>
+                  <h3 className="mb-2 text-[11px] font-semibold tracking-wider text-[var(--nx-text-tertiary)] uppercase">
+                    Recent
+                  </h3>
+                  <div className="space-y-1">
+                    {recentApps.map((app) => {
+                      const isPinnedToDock = dockPinnedIds.includes(app.id)
+                      return (
+                        <div
+                          key={app.id}
+                          onContextMenu={(e) => openAppMenu(e, app)}
+                          className="group flex items-center gap-1 rounded-xl pr-1 transition-colors hover:bg-[var(--nx-surface-glass)]"
                         >
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--nx-surface-glass-strong)]">
-                            <OsIcon name={app.icon} className="h-4 w-4" />
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <div className="truncate text-[13px] font-medium">{app.name}</div>
-                            <div className="truncate text-[11px] text-[var(--nx-text-tertiary)]">
-                              {app.category}
+                          <button
+                            type="button"
+                            draggable
+                            onDragStart={(e) => startAppDrag(e, app.id)}
+                            onClick={() => launch(app.id)}
+                            className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2 text-left"
+                          >
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--nx-surface-glass-strong)]">
+                              <OsIcon name={app.icon} className="h-4 w-4" />
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-[13px] font-medium">{app.name}</div>
+                              <div className="truncate text-[11px] text-[var(--nx-text-tertiary)]">
+                                {app.category}
+                              </div>
                             </div>
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onTogglePinApp(app.id)}
-                          className={`shrink-0 rounded-lg px-2 py-1 text-[11px] transition-opacity ${
-                            isPinnedToDock
-                              ? 'bg-[color-mix(in_srgb,var(--nx-accent)_16%,transparent)] text-[var(--nx-accent-strong)]'
-                              : 'text-[var(--nx-text-secondary)] opacity-0 group-hover:opacity-100 hover:bg-[var(--nx-surface-glass-strong)]'
-                          }`}
-                        >
-                          {isPinnedToDock ? 'Pinned' : 'Pin'}
-                        </button>
-                      </div>
-                    )
-                  })}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onTogglePinApp(app.id)}
+                            className={`shrink-0 rounded-lg px-2 py-1 text-[11px] transition-opacity ${
+                              isPinnedToDock
+                                ? 'bg-[color-mix(in_srgb,var(--nx-accent)_16%,transparent)] text-[var(--nx-accent-strong)]'
+                                : 'text-[var(--nx-text-secondary)] opacity-0 group-hover:opacity-100 hover:bg-[var(--nx-surface-glass-strong)]'
+                            }`}
+                          >
+                            {isPinnedToDock ? 'Pinned' : 'Pin'}
+                          </button>
+                        </div>
+                      )
+                    })}
+                  </div>
                 </div>
-              </div>
+              )}
             </>
           )}
         </div>

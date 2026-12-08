@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ACCENT_PRESETS, APP_REGISTRY, WALLPAPER_PRESETS } from '../data/apps'
 import { useClock } from '../hooks/useClock'
 import type { AccentId, AppId, ThemeMode, ThemeSettings, WallpaperPreset } from '../types/os'
@@ -19,6 +19,9 @@ interface AppContentProps {
   onOpenApp: (appId: AppId, filePath?: string) => void
   filePath?: string
   onCloseWindow: () => void
+  onMinimizeWindow: () => void
+  onToggleMaximizeWindow: () => void
+  isWindowMaximized: boolean
   onSetTheme: (theme: ThemeMode) => void
   onSetAccent: (accent: AccentId) => void
   onSetWallpaper: (wallpaper: WallpaperPreset) => void
@@ -36,6 +39,9 @@ export function AppContent({
   settings,
   onOpenApp,
   onCloseWindow,
+  onMinimizeWindow,
+  onToggleMaximizeWindow,
+  isWindowMaximized,
   onSetTheme,
   onSetAccent,
   onSetWallpaper,
@@ -69,6 +75,9 @@ export function AppContent({
           onSetWallpaper={onSetWallpaper}
           onOpenApp={onOpenApp}
           onCloseTerminal={onCloseWindow}
+          onMinimizeWindow={onMinimizeWindow}
+          onToggleMaximizeWindow={onToggleMaximizeWindow}
+          isWindowMaximized={isWindowMaximized}
         />
       )
     case 'calendar':
@@ -98,8 +107,13 @@ export function AppContent({
 
 function CalendarApp() {
   const { now, dateFull } = useClock()
-  const year = now.getFullYear()
-  const month = now.getMonth()
+  const [viewOffset, setViewOffset] = useState(0)
+  const [selectedDay, setSelectedDay] = useState<number | null>(null)
+
+  const displayDate = new Date(now.getFullYear(), now.getMonth() + viewOffset, 1)
+  const year = displayDate.getFullYear()
+  const month = displayDate.getMonth()
+  const isCurrentMonth = year === now.getFullYear() && month === now.getMonth()
   const today = now.getDate()
   const firstDay = new Date(year, month, 1).getDay()
   const daysInMonth = new Date(year, month + 1, 0).getDate()
@@ -107,64 +121,229 @@ function CalendarApp() {
     i < firstDay ? null : i - firstDay + 1,
   )
 
+  const activeDay = selectedDay ?? (isCurrentMonth ? today : 1)
+  const selectedDateLabel = new Date(year, month, activeDay).toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  })
+
   return (
-    <div className="p-5">
-      <div className="mb-4">
-        <div className="text-lg font-semibold">
-          {now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+    <div className="flex h-full flex-col p-5 select-none">
+      <div className="mb-4 flex items-start justify-between gap-2">
+        <div>
+          <div className="text-lg font-semibold">
+            {displayDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+          </div>
+          <div className="text-xs text-[var(--nx-accent-strong)]">
+            {viewOffset === 0 && selectedDay === null ? dateFull : selectedDateLabel}
+          </div>
         </div>
-        <div className="text-xs text-[var(--nx-accent-strong)]">{dateFull}</div>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            aria-label="Previous month"
+            onClick={() => {
+              setViewOffset((v) => v - 1)
+              setSelectedDay(null)
+            }}
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--nx-surface-border)] bg-[var(--nx-surface-glass)] text-xs hover:bg-[var(--nx-surface-glass-strong)]"
+          >
+            &lsaquo;
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setViewOffset(0)
+              setSelectedDay(null)
+            }}
+            disabled={viewOffset === 0 && selectedDay === null}
+            className="rounded-lg border border-[var(--nx-surface-border)] bg-[var(--nx-surface-glass)] px-2.5 py-1 text-xs hover:bg-[var(--nx-surface-glass-strong)] disabled:opacity-40"
+          >
+            Today
+          </button>
+          <button
+            type="button"
+            aria-label="Next month"
+            onClick={() => {
+              setViewOffset((v) => v + 1)
+              setSelectedDay(null)
+            }}
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--nx-surface-border)] bg-[var(--nx-surface-glass)] text-xs hover:bg-[var(--nx-surface-glass-strong)]"
+          >
+            &rsaquo;
+          </button>
+        </div>
       </div>
+
       <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] text-[var(--nx-text-tertiary)]">
         {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
           <div key={d} className="py-1 font-medium">
             {d}
           </div>
         ))}
-        {cells.map((day, index) => (
-          <div
-            key={index}
-            className={`flex h-9 items-center justify-center rounded-lg text-xs ${
-              day === today
-                ? 'bg-[var(--nx-accent)] font-semibold text-[var(--nx-text-on-accent)]'
-                : day
-                  ? 'bg-[var(--nx-surface-glass)] text-[var(--nx-text-primary)]'
-                  : ''
-            }`}
-          >
-            {day ?? ''}
-          </div>
-        ))}
+        {cells.map((day, index) => {
+          const isToday = isCurrentMonth && day === today
+          const isSelected = day !== null && day === selectedDay
+          return (
+            <button
+              key={index}
+              type="button"
+              disabled={!day}
+              onClick={() => day && setSelectedDay(day)}
+              className={`flex h-9 items-center justify-center rounded-lg text-xs transition-colors ${
+                !day
+                  ? 'cursor-default'
+                  : isToday
+                    ? 'bg-[var(--nx-accent)] font-semibold text-[var(--nx-text-on-accent)] shadow-sm'
+                    : isSelected
+                      ? 'bg-[color-mix(in_srgb,var(--nx-accent)_22%,transparent)] font-medium text-[var(--nx-accent-strong)] ring-1 ring-[var(--nx-accent)]'
+                      : 'bg-[var(--nx-surface-glass)] text-[var(--nx-text-primary)] hover:bg-[var(--nx-surface-glass-strong)]'
+              }`}
+            >
+              {day ?? ''}
+            </button>
+          )
+        })}
       </div>
     </div>
   )
 }
 
+function formatStopwatch(ms: number): string {
+  const totalCentiseconds = Math.floor(ms / 10)
+  const cs = totalCentiseconds % 100
+  const totalSeconds = Math.floor(totalCentiseconds / 100)
+  const s = totalSeconds % 60
+  const m = Math.floor(totalSeconds / 60)
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`
+}
+
 function ClockApp() {
-  const { secondsText, dateFull } = useClock()
+  const { now, secondsText, dateFull } = useClock()
+  const [mode, setMode] = useState<'clock' | 'stopwatch'>('clock')
+  const [running, setRunning] = useState(false)
+  const [elapsedMs, setElapsedMs] = useState(0)
+  const [laps, setLaps] = useState<number[]>([])
+  const startRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    if (!running) return
+    startRef.current = performance.now() - elapsedMs
+    const id = window.setInterval(() => {
+      if (startRef.current !== null) {
+        setElapsedMs(performance.now() - startRef.current)
+      }
+    }, 30)
+    return () => window.clearInterval(id)
+  }, [running, elapsedMs])
+
+  const worldZones = [
+    { city: 'UTC', timeZone: 'UTC' },
+    { city: 'London', timeZone: 'Europe/London' },
+    { city: 'New York', timeZone: 'America/New_York' },
+    { city: 'Tokyo', timeZone: 'Asia/Tokyo' },
+  ]
+
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-      <div className="font-mono text-4xl font-semibold tracking-tight text-[var(--nx-text-primary)]">
-        {secondsText}
+    <div className="flex h-full flex-col p-5">
+      <div className="mx-auto mb-4 flex rounded-xl border border-[var(--nx-surface-border)] bg-[var(--nx-inset-bg)] p-0.5 text-xs">
+        <button
+          type="button"
+          onClick={() => setMode('clock')}
+          className={`rounded-lg px-3 py-1 transition-colors ${
+            mode === 'clock'
+              ? 'bg-[var(--nx-accent)] font-medium text-[var(--nx-text-on-accent)]'
+              : 'text-[var(--nx-text-secondary)] hover:text-[var(--nx-text-primary)]'
+          }`}
+        >
+          World Clock
+        </button>
+        <button
+          type="button"
+          onClick={() => setMode('stopwatch')}
+          className={`rounded-lg px-3 py-1 transition-colors ${
+            mode === 'stopwatch'
+              ? 'bg-[var(--nx-accent)] font-medium text-[var(--nx-text-on-accent)]'
+              : 'text-[var(--nx-text-secondary)] hover:text-[var(--nx-text-primary)]'
+          }`}
+        >
+          Stopwatch
+        </button>
       </div>
-      <div className="text-sm text-[var(--nx-accent-strong)]">{dateFull}</div>
-      <div className="mt-4 grid w-full max-w-sm grid-cols-3 gap-2 text-xs">
-        {[
-          { city: 'UTC', offset: 0 },
-          { city: 'London', offset: 0 },
-          { city: 'Tokyo', offset: 9 },
-        ].map((zone) => (
-          <div
-            key={zone.city}
-            className="rounded-xl border border-[var(--nx-surface-border)] bg-[var(--nx-surface-glass)] p-2.5"
-          >
-            <div className="text-[var(--nx-text-tertiary)]">{zone.city}</div>
-            <div className="mt-1 font-mono font-medium">
-              UTC{zone.offset >= 0 ? `+${zone.offset}` : zone.offset}
-            </div>
+
+      {mode === 'clock' ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+          <div className="font-mono text-4xl font-semibold tracking-tight text-[var(--nx-text-primary)] tabular-nums">
+            {secondsText}
           </div>
-        ))}
-      </div>
+          <div className="text-sm text-[var(--nx-accent-strong)]">{dateFull}</div>
+          <div className="mt-4 grid w-full max-w-md grid-cols-2 gap-2.5 text-xs sm:grid-cols-4">
+            {worldZones.map((zone) => {
+              const cityTime = new Intl.DateTimeFormat('en-US', {
+                timeZone: zone.timeZone,
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: false,
+              }).format(now)
+              return (
+                <div
+                  key={zone.city}
+                  className="rounded-xl border border-[var(--nx-surface-border)] bg-[var(--nx-surface-glass)] p-2.5"
+                >
+                  <div className="text-[11px] text-[var(--nx-text-tertiary)]">{zone.city}</div>
+                  <div className="mt-1 font-mono text-sm font-semibold tabular-nums">{cityTime}</div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-1 flex-col items-center justify-center gap-4">
+          <div className="font-mono text-4xl font-semibold tracking-tight text-[var(--nx-text-primary)] tabular-nums">
+            {formatStopwatch(elapsedMs)}
+          </div>
+          <div className="flex items-center gap-2 text-xs">
+            <button
+              type="button"
+              onClick={() => setRunning((r) => !r)}
+              className="rounded-xl bg-[var(--nx-accent)] px-4 py-2 font-medium text-[var(--nx-text-on-accent)] hover:opacity-90"
+            >
+              {running ? 'Pause' : elapsedMs > 0 ? 'Resume' : 'Start'}
+            </button>
+            <button
+              type="button"
+              disabled={!running}
+              onClick={() => setLaps((prev) => [elapsedMs, ...prev])}
+              className="rounded-xl border border-[var(--nx-surface-border)] bg-[var(--nx-surface-glass)] px-4 py-2 hover:bg-[var(--nx-surface-glass-strong)] disabled:opacity-40"
+            >
+              Lap
+            </button>
+            <button
+              type="button"
+              disabled={running || (elapsedMs === 0 && laps.length === 0)}
+              onClick={() => {
+                setElapsedMs(0)
+                setLaps([])
+              }}
+              className="rounded-xl border border-[var(--nx-surface-border)] bg-[var(--nx-surface-glass)] px-4 py-2 hover:bg-[var(--nx-surface-glass-strong)] disabled:opacity-40"
+            >
+              Reset
+            </button>
+          </div>
+          {laps.length > 0 && (
+            <div className="nx-scroll max-h-28 w-full max-w-xs space-y-1 overflow-y-auto rounded-xl border border-[var(--nx-surface-border)] bg-[var(--nx-inset-bg)] p-2 text-xs">
+              {laps.map((lapMs, index) => (
+                <div key={index} className="flex justify-between px-2 py-0.5 font-mono">
+                  <span className="text-[var(--nx-text-tertiary)]">Lap {laps.length - index}</span>
+                  <span>{formatStopwatch(lapMs)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -255,7 +434,7 @@ function SettingsApp({
 
   return (
     <div className="flex h-full min-h-0 text-xs">
-      <aside className="w-36 shrink-0 border-r border-[var(--nx-surface-border)] p-2">
+      <aside className="w-40 shrink-0 border-r border-[var(--nx-surface-border)] bg-[color-mix(in_srgb,var(--nx-inset-bg)_45%,transparent)] p-2">
         <div className="mb-2 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--nx-text-tertiary)]">
           Settings
         </div>
@@ -265,10 +444,10 @@ function SettingsApp({
             type="button"
             aria-current={section === item.id ? 'page' : undefined}
             onClick={() => setSection(item.id)}
-            className={`mb-1 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left ${
+            className={`mb-1 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors ${
               section === item.id
-                ? 'bg-[var(--nx-accent)] text-[var(--nx-text-on-accent)]'
-                : 'hover:bg-[var(--nx-surface-glass)]'
+                ? 'bg-[var(--nx-accent)] font-medium text-[var(--nx-text-on-accent)] shadow-sm'
+                : 'text-[var(--nx-text-secondary)] hover:bg-[var(--nx-surface-glass)] hover:text-[var(--nx-text-primary)]'
             }`}
           >
             <OsIcon name={item.icon} className="h-4 w-4 shrink-0" />

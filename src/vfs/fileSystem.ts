@@ -95,16 +95,93 @@ export function formatPromptPath(cwd: string): string {
 export function createInitialVfs(): VfsTree {
   const now = Date.now()
   const dir = (): VfsNode => ({ type: 'dir', updatedAt: now })
+  const file = (content: string, mime = 'text/plain'): VfsNode => ({
+    type: 'file',
+    content,
+    mime,
+    size: content.length,
+    updatedAt: now,
+  })
+  const builtinStub = (name: string, summary: string) =>
+    file(`#!/bin/sh\n# NexOS builtin command: ${name}\n# ${summary}\n`, 'text/x-shellscript')
+
   return {
     '/': dir(),
     '/bin': dir(),
+    '/bin/sh': builtinStub('sh', 'NexOS interactive command shell'),
+    '/bin/ls': builtinStub('ls', 'List directory contents'),
+    '/bin/cat': builtinStub('cat', 'Concatenate and print files'),
+    '/bin/echo': builtinStub('echo', 'Display a line of text'),
+    '/bin/pwd': builtinStub('pwd', 'Print name of current/working directory'),
+    '/bin/mkdir': builtinStub('mkdir', 'Create directories'),
+    '/bin/rm': builtinStub('rm', 'Remove files or directories'),
+    '/bin/touch': builtinStub('touch', 'Create empty files or update timestamps'),
+    '/bin/tree': builtinStub('tree', 'List contents of directories in a tree-like format'),
+    '/bin/clear': builtinStub('clear', 'Clear the terminal screen'),
+    '/bin/nano': builtinStub('nano', 'Terminal text editor'),
+    '/bin/neofetch': builtinStub('neofetch', 'System information tool'),
+    '/bin/which': builtinStub('which', 'Locate a command in PATH'),
+    '/bin/sysinfo': file(
+      '#!/bin/sh\n# System summary script\nuname -a\nhostname\nwhoami\nuptime\n',
+      'text/x-shellscript',
+    ),
     '/etc': dir(),
+    '/etc/os-release': file(
+      'NAME="NexOS"\nVERSION="2.0"\nID=nexos\nPRETTY_NAME="NexOS Web Desktop 2.0"\nHOME_URL="https://nexos.local"\n',
+    ),
+    '/etc/hostname': file('nexos-web\n'),
+    '/etc/hosts': file('127.0.0.1\tlocalhost\n127.0.1.1\tnexos-web\n::1\t\tlocalhost\n'),
+    '/etc/passwd': file(
+      'root:x:0:0:root:/root:/bin/sh\nnexos:x:1000:1000:NexOS User:/home/nexos:/bin/sh\n',
+    ),
+    '/etc/shells': file('/bin/sh\n/bin/nexsh\n'),
+    '/etc/motd': file(
+      'Welcome to NexOS 2.0 (Browser Desktop).\nType "help" for available commands, or run "sysinfo" for system details.\n',
+    ),
+    '/etc/profile': file(
+      '# /etc/profile: system-wide environment for NexOS shell\nPATH=/usr/local/bin:/usr/bin:/bin\nHOME=/home/nexos\n',
+      'text/x-shellscript',
+    ),
     '/tmp': dir(),
+    '/tmp/nexos-session.pid': file('1000\n'),
+    '/tmp/README.tmp': file(
+      'Temporary workspace (/tmp).\nFiles placed here are available to all NexOS apps.\n',
+    ),
     '/usr': dir(),
+    '/usr/bin': dir(),
+    '/usr/bin/hello': file(
+      '#!/bin/sh\n# Sample executable script in /usr/bin\necho Hello from /usr/bin/hello!\n',
+      'text/x-shellscript',
+    ),
+    '/usr/bin/env': builtinStub('env', 'Print or run in modified environment'),
+    '/usr/local': dir(),
+    '/usr/local/bin': dir(),
+    '/usr/share': dir(),
+    '/usr/share/doc': dir(),
+    '/usr/share/doc/nexos': dir(),
+    '/usr/share/doc/nexos/README.md': file(
+      '# NexOS System Documentation\n\n## Directory Hierarchy\n- `/bin` — Essential command binaries and scripts (e.g. `sysinfo`)\n- `/etc` — System configuration (`os-release`, `hostname`, `passwd`, `hosts`)\n- `/home/nexos` — User home directory (`Desktop`, `Documents`, `Downloads`, `Projects`)\n- `/tmp` — Temporary files\n- `/usr` — User programs (`/usr/bin`, `/usr/local/bin`) and documentation (`/usr/share/doc`)\n- `/var` — Variable data and system logs (`/var/log/syslog`, `/var/log/dmesg`)\n\n## Running Custom Scripts\nPlace any shell script inside `/usr/local/bin`, `/usr/bin`, or `/bin` and run it by name in Terminal!\n',
+      'text/markdown',
+    ),
     '/var': dir(),
     '/var/log': dir(),
+    '/var/log/syslog': file(
+      `[${new Date(now).toISOString()}] kernel: NexOS VFS mounted at /\n[${new Date(now).toISOString()}] systemd[1]: Started NexOS Desktop Shell\n[${new Date(now).toISOString()}] systemd[1]: Reached target Graphical Interface\n`,
+    ),
+    '/var/log/dmesg': file(
+      '[    0.000000] NexOS kernel: WebAssembly/JS runtime initialized\n[    0.012400] vfs: IndexedDB persistent filesystem ready\n[    0.025100] display: Glass compositor active\n',
+    ),
+    '/var/tmp': dir(),
     '/home': dir(),
     '/home/nexos': dir(),
+    '/home/nexos/.bashrc': file(
+      '# ~/.bashrc - user shell configuration\n# Add commands here and run `source ~/.bashrc` to apply.\n',
+      'text/x-shellscript',
+    ),
+    '/home/nexos/.profile': file(
+      '# ~/.profile - user session defaults\n',
+      'text/x-shellscript',
+    ),
     '/home/nexos/Desktop': dir(),
     '/home/nexos/Documents': dir(),
     '/home/nexos/Downloads': dir(),
@@ -113,35 +190,22 @@ export function createInitialVfs(): VfsTree {
     '/home/nexos/Videos': dir(),
     '/home/nexos/Projects': dir(),
     '/home/nexos/.Trash': dir(),
-    '/home/nexos/readme.txt': {
-      type: 'file',
-      content:
-        'Welcome to NexOS Terminal!\nThis is a persistent virtual filesystem stored in your browser.',
-      mime: 'text/plain',
-      size: 108,
-      updatedAt: now,
-    },
-    '/home/nexos/Documents/notes.md': {
-      type: 'file',
-      content:
-        '# NexOS Notes\n\n- React + TypeScript\n- Persistent browser virtual filesystem\n- Shared with the terminal and File Explorer',
-      mime: 'text/markdown',
-      updatedAt: now,
-    },
-    '/home/nexos/Documents/scratchpad.md': {
-      type: 'file',
-      content:
-        '# NexOS Scratchpad\n\n- Clean React + Tailwind CSS folder layout\n- Translucent desktop shell\n- Persistent virtual files\n',
-      mime: 'text/markdown',
-      updatedAt: now,
-    },
-    '/home/nexos/Projects/hello.ts': {
-      type: 'file',
-      content:
-        'export function greet(name: string) {\n  return `Hello from NexOS, ${name}!`\n}',
-      mime: 'text/typescript',
-      updatedAt: now,
-    },
+    '/home/nexos/readme.txt': file(
+      'Welcome to NexOS Terminal!\nThis is a persistent virtual filesystem stored in your browser.',
+      'text/plain',
+    ),
+    '/home/nexos/Documents/notes.md': file(
+      '# NexOS Notes\n\n- React + TypeScript\n- Persistent browser virtual filesystem\n- Shared with the terminal and File Explorer',
+      'text/markdown',
+    ),
+    '/home/nexos/Documents/scratchpad.md': file(
+      '# NexOS Scratchpad\n\n- Clean React + Tailwind CSS folder layout\n- Translucent desktop shell\n- Persistent virtual files\n',
+      'text/markdown',
+    ),
+    '/home/nexos/Projects/hello.ts': file(
+      'export function greet(name: string) {\n  return `Hello from NexOS, ${name}!`\n}',
+      'text/typescript',
+    ),
   }
 }
 
@@ -164,6 +228,31 @@ export async function initializeVfs(): Promise<void> {
         new Error(`Saved filesystem data was invalid. A recovery copy was stored as "${backupKey}".`),
         'Filesystem recovery',
       )
+      return
+    }
+
+    // Seed standard Linux system files if this existing VFS hasn't been populated yet
+    if (!stored['/etc/os-release']) {
+      let seeded = false
+      const merged: VfsTree = { ...stored }
+      for (const [path, node] of Object.entries(initial)) {
+        const isSystemPath =
+          path.startsWith('/bin/') ||
+          path.startsWith('/etc/') ||
+          path.startsWith('/tmp/') ||
+          path.startsWith('/usr/') ||
+          path.startsWith('/var/') ||
+          path === '/home/nexos/.bashrc' ||
+          path === '/home/nexos/.profile'
+        if (isSystemPath && !merged[path]) {
+          merged[path] = node
+          seeded = true
+        }
+      }
+      vfsCache = merged
+      if (seeded) {
+        await setStoredValue(VFS_STORAGE_KEY, vfsCache)
+      }
       return
     }
 

@@ -32,6 +32,7 @@ export function Taskbar({
   onResetPinned,
 }: DockProps) {
   const [hovered, setHovered] = useState(false)
+  const [dockTooltip, setDockTooltip] = useState<{ label: string; x: number } | null>(null)
   const [draggingAppId, setDraggingAppId] = useState<AppId | null>(null)
   const [dragOverAppId, setDragOverAppId] = useState<AppId | null>(null)
   const [contextMenu, setContextMenu] = useState<{
@@ -168,13 +169,24 @@ export function Taskbar({
 
       <div
         onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
+        onMouseLeave={() => {
+          setHovered(false)
+          setDockTooltip(null)
+        }}
         className={`pointer-events-none fixed inset-x-0 bottom-2.5 z-20 flex justify-center px-3 transition-all duration-200 ease-out ${
           dockVisible
             ? 'translate-y-0 opacity-100'
             : 'translate-y-[calc(100%+16px)] opacity-0'
         }`}
       >
+        {dockTooltip && dockVisible && (
+          <div
+            style={{ left: `${dockTooltip.x}px` }}
+            className="pointer-events-none fixed bottom-16 z-30 -translate-x-1/2 whitespace-nowrap rounded-md border border-[var(--nx-surface-border)] bg-[var(--nx-panel-bg-solid)] px-2.5 py-1 text-[11px] font-medium text-[var(--nx-text-primary)] shadow-lg"
+          >
+            {dockTooltip.label}
+          </div>
+        )}
         <nav
           aria-label="NexOS Dock"
           onContextMenu={(e) => {
@@ -231,6 +243,14 @@ export function Taskbar({
                 onDragOver={(e) => handleDockDragOver(app.id, e)}
                 onDrop={(e) => handleDockDrop(app.id, e)}
                 onDragEnd={handleDockDragEnd}
+                onMouseEnter={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect()
+                  setDockTooltip({
+                    label: primary?.title ?? app.name,
+                    x: rect.left + rect.width / 2,
+                  })
+                }}
+                onMouseLeave={() => setDockTooltip(null)}
                 onClick={() =>
                   primary ? onSelectTaskbarWindow(primary.id) : onOpenApp(app.id)
                 }
@@ -239,7 +259,7 @@ export function Taskbar({
                     ? openWindowContextMenu(e, primary, true, app.id === 'notepad')
                     : openAppContextMenu(e, app.id, app.name)
                 }
-                className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all duration-150 hover:-translate-y-1 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nx-accent)] ${
+                className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all duration-150 hover:-translate-y-1.5 hover:scale-105 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nx-accent)] ${
                   isActive
                     ? 'bg-white/12 text-[var(--nx-accent-strong)]'
                     : 'text-[var(--nx-text-primary)]'
@@ -275,6 +295,14 @@ export function Taskbar({
                 data-dock-window={win.id}
                 title={`${win.title}${statusSuffix}`}
                 aria-label={`${win.title}${statusSuffix}`}
+                onMouseEnter={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect()
+                  setDockTooltip({
+                    label: win.title,
+                    x: rect.left + rect.width / 2,
+                  })
+                }}
+                onMouseLeave={() => setDockTooltip(null)}
                 onClick={() => onSelectTaskbarWindow(win.id)}
                 onContextMenu={(e) =>
                   openWindowContextMenu(
@@ -284,7 +312,7 @@ export function Taskbar({
                     win.appId === 'notepad',
                   )
                 }
-                className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all duration-150 hover:-translate-y-1 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nx-accent)] ${
+                className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all duration-150 hover:-translate-y-1.5 hover:scale-105 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nx-accent)] ${
                   isActive
                     ? 'bg-white/12 text-[var(--nx-accent-strong)]'
                     : win.minimized

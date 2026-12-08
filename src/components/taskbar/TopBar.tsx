@@ -51,7 +51,7 @@ export function TopBar({
   return (
     <header className="nx-glass-topbar relative z-20 flex h-9 shrink-0 items-center justify-between px-4">
       {/* Left: Brand launcher & active context */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2.5">
         <button
           type="button"
           data-start-button
@@ -67,7 +67,9 @@ export function TopBar({
           <span>NexOS</span>
         </button>
 
-        <span className="hidden text-xs text-[var(--nx-text-secondary)] sm:inline">
+        <span className="hidden h-3.5 w-px bg-[var(--nx-surface-border)] sm:inline-block" />
+
+        <span className="hidden max-w-48 truncate rounded-md bg-[var(--nx-surface-glass)] px-2 py-0.5 text-[11px] font-medium text-[var(--nx-text-secondary)] sm:inline-block">
           {activeWindowTitle ?? 'Desktop'}
         </span>
       </div>

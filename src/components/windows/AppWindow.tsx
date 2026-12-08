@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, type PointerEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import type { WindowInstance } from '../../types/os'
 import { OsIcon } from '../icons/OsIcons'
+import { WindowDragContext, type WindowDragHandlers } from './WindowDragContext'
 
 interface AppWindowProps {
   win: WindowInstance
@@ -123,15 +124,14 @@ export function AppWindow({
     const wasMinimized = prevMinimizedRef.current
     prevMinimizedRef.current = win.minimized
 
-    activeAnimRef.current?.cancel()
-    activeAnimRef.current = null
-
     if (wasMinimized === null) {
       if (win.minimized) {
+        el.style.display = 'none'
         el.style.visibility = 'hidden'
         el.style.pointerEvents = 'none'
         return
       }
+      el.style.display = 'flex'
       el.style.visibility = 'visible'
       el.style.pointerEvents = 'auto'
       if (typeof el.animate === 'function') {
@@ -169,11 +169,16 @@ export function AppWindow({
 
     if (wasMinimized === win.minimized) return
 
+    activeAnimRef.current?.cancel()
+    activeAnimRef.current = null
+
     if (win.minimized) {
+      el.style.display = 'flex'
       el.style.visibility = 'visible'
       el.style.pointerEvents = 'none'
 
       if (typeof el.animate !== 'function') {
+        el.style.display = 'none'
         el.style.visibility = 'hidden'
         return
       }
@@ -208,11 +213,13 @@ export function AppWindow({
       activeAnimRef.current = anim
       anim.onfinish = () => {
         if (activeAnimRef.current !== anim) return
+        el.style.display = 'none'
         el.style.visibility = 'hidden'
         anim.cancel()
         activeAnimRef.current = null
       }
     } else {
+      el.style.display = 'flex'
       el.style.visibility = 'visible'
       el.style.pointerEvents = 'auto'
 
@@ -278,6 +285,18 @@ export function AppWindow({
         e.currentTarget.releasePointerCapture(e.pointerId)
       }
     }
+  }
+
+  const handleTitlebarDoubleClick = (e: MouseEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button')) return
+    onToggleMaximize()
+  }
+
+  const dragHandlers: WindowDragHandlers = {
+    onPointerDown: handleTitlebarPointerDown,
+    onPointerMove: handleTitlebarPointerMove,
+    onPointerUp: handleTitlebarPointerUp,
+    onDoubleClick: handleTitlebarDoubleClick,
   }
 
   const handleResizePointerDown = (
@@ -365,60 +384,64 @@ export function AppWindow({
       aria-hidden={win.minimized}
       style={frameStyle}
       onPointerDown={onFocus}
-      className={`nx-glass-window pointer-events-auto absolute flex flex-col overflow-hidden transition-[box-shadow,border-color] duration-150 ${
+      className={`nx-glass-window pointer-events-auto absolute flex flex-col overflow-hidden transition-[box-shadow,border-color,opacity] duration-150 ${
         win.maximized ? 'rounded-none' : 'rounded-2xl'
       } ${
         isActive
-          ? 'border-[var(--nx-surface-border-strong)]'
-          : 'opacity-92'
+          ? 'border-[var(--nx-surface-border-strong)] ring-1 ring-white/10'
+          : 'opacity-90'
       }`}
     >
-      <header
-        onPointerDown={handleTitlebarPointerDown}
-        onPointerMove={handleTitlebarPointerMove}
-        onPointerUp={handleTitlebarPointerUp}
-        onDoubleClick={onToggleMaximize}
-        className={`flex h-10 shrink-0 items-center justify-between border-b border-[var(--nx-surface-border)] bg-[var(--nx-surface-glass)] px-3.5 select-none ${
-          isActive ? '' : 'opacity-75'
-        }`}
-      >
-        <div className="flex min-w-0 items-center gap-2">
-          <OsIcon name={win.icon} className="h-4 w-4 shrink-0 text-[var(--nx-text-secondary)]" />
-          <h2 className="truncate text-[13px] font-medium text-[var(--nx-text-primary)]">
-            {win.title}
-          </h2>
-        </div>
+      {win.appId !== 'terminal' && (
+        <header
+          onPointerDown={handleTitlebarPointerDown}
+          onPointerMove={handleTitlebarPointerMove}
+          onPointerUp={handleTitlebarPointerUp}
+          onDoubleClick={handleTitlebarDoubleClick}
+          className={`flex h-10 shrink-0 items-center justify-between border-b border-[var(--nx-surface-border)] bg-[var(--nx-surface-glass)] px-3.5 select-none ${
+            isActive ? '' : 'opacity-75'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--nx-surface-glass-strong)]">
+              <OsIcon name={win.icon} className="h-3.5 w-3.5 text-[var(--nx-accent-strong)]" />
+            </span>
+            <h2 className="truncate text-[13px] font-medium text-[var(--nx-text-primary)]">
+              {win.title}
+            </h2>
+          </div>
 
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            aria-label={`Minimize ${win.title}`}
-            onClick={onMinimize}
-            className="flex h-6 w-6 items-center justify-center rounded-md text-xs text-[var(--nx-text-secondary)] transition-colors hover:bg-[var(--nx-surface-glass-strong)] hover:text-[var(--nx-text-primary)]"
-          >
-            &#x2212;
-          </button>
-          <button
-            type="button"
-            aria-label={win.maximized ? `Restore ${win.title}` : `Maximize ${win.title}`}
-            onClick={onToggleMaximize}
-            className="flex h-6 w-6 items-center justify-center rounded-md text-xs text-[var(--nx-text-secondary)] transition-colors hover:bg-[var(--nx-surface-glass-strong)] hover:text-[var(--nx-text-primary)]"
-          >
-            {win.maximized ? '\u29c9' : '\u25a1'}
-          </button>
-          <button
-            type="button"
-            aria-label={`Close ${win.title}`}
-            onClick={onClose}
-            className="flex h-6 w-6 items-center justify-center rounded-md text-sm text-[var(--nx-text-secondary)] transition-colors hover:bg-rose-500/80 hover:text-white"
-          >
-            &times;
-          </button>
-        </div>
-      </header>
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              aria-label={`Minimize ${win.title}`}
+              onClick={onMinimize}
+              className="flex h-6 w-6 items-center justify-center rounded-md text-xs text-[var(--nx-text-secondary)] transition-colors hover:bg-[var(--nx-surface-glass-strong)] hover:text-[var(--nx-text-primary)]"
+            >
+              &#x2212;
+            </button>
+            <button
+              type="button"
+              aria-label={win.maximized ? `Restore ${win.title}` : `Maximize ${win.title}`}
+              onClick={onToggleMaximize}
+              className="flex h-6 w-6 items-center justify-center rounded-md text-xs text-[var(--nx-text-secondary)] transition-colors hover:bg-[var(--nx-surface-glass-strong)] hover:text-[var(--nx-text-primary)]"
+            >
+              {win.maximized ? '\u29c9' : '\u25a1'}
+            </button>
+            <button
+              type="button"
+              aria-label={`Close ${win.title}`}
+              onClick={onClose}
+              className="flex h-6 w-6 items-center justify-center rounded-md text-sm text-[var(--nx-text-secondary)] transition-colors hover:bg-rose-500/80 hover:text-white"
+            >
+              &times;
+            </button>
+          </div>
+        </header>
+      )}
 
       <div className="nx-scroll min-h-0 flex-1 overflow-auto bg-[color-mix(in_srgb,var(--nx-bg-base)_25%,transparent)]">
-        {children}
+        <WindowDragContext.Provider value={dragHandlers}>{children}</WindowDragContext.Provider>
       </div>
       {!win.maximized && RESIZE_HANDLES.map(({ direction, className, label }) => (
         <button
