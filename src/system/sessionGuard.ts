@@ -46,6 +46,14 @@ class SessionGuard {
     return this.active
   }
 
+  hasAutoTakeoverFlag(): boolean {
+    try {
+      return window.sessionStorage.getItem(TAKEOVER_FLAG) === '1'
+    } catch {
+      return false
+    }
+  }
+
   consumeAutoTakeoverFlag(): boolean {
     try {
       const flagged = window.sessionStorage.getItem(TAKEOVER_FLAG) === '1'

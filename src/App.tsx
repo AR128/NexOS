@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { DesktopGrid } from './components/desktop/DesktopGrid'
 import { DesktopWallpaper } from './components/desktop/DesktopWallpaper'
 import { OsIcon } from './components/icons/OsIcons'
+import { LandingPage } from './components/landing/LandingPage'
+import { LaunchLoader } from './components/landing/LaunchLoader'
+import type { BiomeMode } from './components/landing/VoxelScene'
 import { StartMenu } from './components/taskbar/StartMenu'
 import type { TrayPanelId } from './components/taskbar/SystemTray'
 import { Taskbar } from './components/taskbar/Taskbar'
@@ -17,6 +20,7 @@ import { notifyStoredValueChanged, getStoredValue, setStoredValue } from './stor
 import { getParentPath, initializeVfs, refreshVfs, type VfsNode } from './vfs/fileSystem'
 import type { NotificationItem } from './types/os'
 import { APP_ERROR_EVENT, reportAppError, type AppErrorDetail } from './errorHandling'
+import { sessionGuard } from './system/sessionGuard'
 
 type PowerState = 'running' | 'restarting' | 'shutdown'
 
@@ -40,11 +44,50 @@ function isNotificationList(value: unknown): value is NotificationItem[] {
   )
 }
 
+const BIOME_ORDER: BiomeMode[] = ['night', 'day', 'dusk']
+
 export default function App() {
+  const [phase, setPhase] = useState<'landing' | 'booting' | 'desktop'>(() =>
+    sessionGuard.hasAutoTakeoverFlag() ? 'desktop' : 'landing',
+  )
+  const [biome, setBiome] = useState<BiomeMode>('night')
+
+  const handleCycleBiome = useCallback(() => {
+    setBiome((prev) => {
+      const nextIndex = (BIOME_ORDER.indexOf(prev) + 1) % BIOME_ORDER.length
+      return BIOME_ORDER[nextIndex]
+    })
+  }, [])
+
+  if (phase === 'landing') {
+    return (
+      <LandingPage
+        biome={biome}
+        onCycleBiome={handleCycleBiome}
+        onLaunch={() => setPhase('booting')}
+      />
+    )
+  }
+
+  if (phase === 'booting') {
+    return <LaunchLoader biome={biome} onComplete={() => setPhase('desktop')} />
+  }
+
+  return (
+    <SessionGate
+      onExitToLanding={() => {
+        sessionGuard.release()
+        setPhase('landing')
+      }}
+    />
+  )
+}
+
+function SessionGate({ onExitToLanding }: { onExitToLanding: () => void }) {
   const { status, waitStatus, requestTakeover, reloadHere } = useSessionGuard()
 
   if (status === 'active') {
-    return <DesktopShell />
+    return <DesktopShell onExitToLanding={onExitToLanding} />
   }
 
   return (
@@ -117,7 +160,7 @@ export default function App() {
   )
 }
 
-function DesktopShell() {
+function DesktopShell({ onExitToLanding }: { onExitToLanding: () => void }) {
   const {
     settings,
     isLoaded: themeSettingsLoaded,
@@ -323,9 +366,9 @@ function DesktopShell() {
       setPowerState('restarting')
       window.setTimeout(() => setPowerState('running'), 900)
     } else {
-      setPowerState('shutdown')
+      onExitToLanding()
     }
-  }, [])
+  }, [onExitToLanding])
 
   const handleEnvironmentRestored = useCallback(async () => {
     setStartMenuOpen(false)
@@ -390,13 +433,22 @@ function DesktopShell() {
               : 'Your session is paused. Click below to start NexOS again.'}
           </p>
           {powerState === 'shutdown' && (
-            <button
-              type="button"
-              onClick={() => setPowerState('running')}
-              className="mt-1 rounded-xl bg-[var(--nx-accent)] px-5 py-2.5 text-sm font-semibold text-[var(--nx-text-on-accent)] transition-opacity hover:opacity-90"
-            >
-              Start NexOS
-            </button>
+            <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPowerState('running')}
+                className="rounded-xl bg-[var(--nx-accent)] px-5 py-2.5 text-sm font-semibold text-[var(--nx-text-on-accent)] transition-opacity hover:opacity-90"
+              >
+                Start NexOS
+              </button>
+              <button
+                type="button"
+                onClick={onExitToLanding}
+                className="rounded-xl border border-[var(--nx-surface-border)] bg-[var(--nx-surface-glass)] px-5 py-2.5 text-sm font-medium text-[var(--nx-text-primary)] transition-colors hover:bg-[var(--nx-surface-glass-strong)]"
+              >
+                Back to Landing
+              </button>
+            </div>
           )}
         </div>
       </main>
