@@ -79,6 +79,17 @@ export const APP_REGISTRY: AppDefinition[] = [
     desktopPosition: { col: 0, row: 6 },
   },
   {
+    id: 'search',
+    name: 'Search',
+    icon: 'search',
+    tint: 'from-teal-400/25 to-cyan-500/10 text-teal-300 border-teal-400/25',
+    description: 'Web search powered by Tavily',
+    category: 'Internet',
+    pinned: true,
+    defaultSize: { width: 780, height: 540 },
+    desktopPosition: { col: 1, row: 0 },
+  },
+  {
     id: 'recycle-bin',
     name: 'Recycle Bin',
     icon: 'trash',

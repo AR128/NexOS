@@ -5,6 +5,7 @@ import type {
   WindowLayoutState,
 } from '../types/os'
 import type { NotepadSettings } from '../apps/notepad/notepadSettings'
+import type { SearchStoreState } from '../apps/search/types'
 import type { VfsTree } from '../vfs/fileSystem'
 
 export const BACKUP_FORMAT_VERSION = '1.0'
@@ -69,6 +70,7 @@ export interface NexOSEnvironmentConfig {
   desktopLayout: DesktopLayoutSettings
   taskbarSettings: TaskbarSettings
   windowLayout: WindowLayoutState
+  searchHistory?: SearchStoreState
 }
 
 export interface NexOSManifest {

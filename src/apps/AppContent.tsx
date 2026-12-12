@@ -10,6 +10,7 @@ import { FileExplorerApp } from './file-explorer/FileExplorerApp'
 import { BackupRestorePanel } from './settings/BackupRestorePanel'
 import { CalculatorApp } from './calculator/CalculatorApp'
 import { RecycleBinApp } from './recycle-bin/RecycleBinApp'
+import { SearchApp } from './search/SearchApp'
 import { loadVfs } from '../vfs/fileSystem'
 
 interface AppContentProps {
@@ -54,6 +55,8 @@ export function AppContent({
   switch (appId) {
     case 'about':
       return <AboutApp settings={settings} onOpenApp={onOpenApp} />
+    case 'search':
+      return <SearchApp />
     case 'calculator':
       return <CalculatorApp isActive={isActive} />
     case 'notepad':
