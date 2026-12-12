@@ -289,7 +289,7 @@ export function LandingPage({ biome, onCycleBiome, onLaunch }: LandingPageProps)
       </header>
 
       {/* Main Content */}
-      <main className="relative z-20 mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col overflow-y-auto px-4 py-2 sm:py-3">
+      <main className="nx-scrollbar-hidden relative z-20 mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col overflow-y-auto px-4 py-2 sm:py-3">
         {page === 'home' && (
           <section className="my-auto flex flex-col items-center text-center">
             {/* Minecraft Advancement Banner */}
