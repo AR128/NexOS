@@ -4,7 +4,7 @@ A lightweight, casual browser desktop environment built with **React**, **TypeSc
 
 ## Live Demo 
 
-<a herf="https://nexos-sigma00.vercel.app/">https://nexos-sigma00.vercel.app/</a>
+<a herf="https://nexoe.vercel.app/">https://nexoe.vercel.app/</a>
 
 ## Features
 
