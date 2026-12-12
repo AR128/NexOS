@@ -84,6 +84,7 @@ function nexosDevLogger(): Plugin {
 }
 
 export default defineConfig(({ mode }) => ({
+  envPrefix: ['VITE_', 'TAVILY_'],
   define: {
     __NEXOS_BUILD__: JSON.stringify({
       name: pkg.name ?? 'nexos',

@@ -1,4 +1,5 @@
 import { loadNotepadSettings } from '../apps/notepad/notepadSettings'
+import { loadSearchHistory } from '../apps/search/searchStorage'
 import { THEME_SETTINGS_KEY } from '../hooks/useThemeSettings'
 import { getStoredValue } from '../storage/indexedDb'
 import {
@@ -36,13 +37,14 @@ const DEFAULT_WINDOW_LAYOUT: WindowLayoutState = {
 const DATA_URL_BASE64_RE = /^data:([^;,]*);base64,([A-Za-z0-9+/=]+)$/
 
 export async function collectEnvironmentConfig(): Promise<NexOSEnvironmentConfig> {
-  const [storedTheme, notepadSettings, desktopLayout, taskbarSettings, storedWindows] =
+  const [storedTheme, notepadSettings, desktopLayout, taskbarSettings, storedWindows, searchHistory] =
     await Promise.all([
       getStoredValue<Partial<ThemeSettings>>(THEME_SETTINGS_KEY),
       loadNotepadSettings(),
       loadDesktopLayout(),
       loadTaskbarSettings(),
       getStoredValue<Partial<WindowLayoutState>>(WINDOW_LAYOUT_KEY),
+      loadSearchHistory(),
     ])
 
   const themeSettings: ThemeSettings = {
@@ -65,6 +67,7 @@ export async function collectEnvironmentConfig(): Promise<NexOSEnvironmentConfig
     desktopLayout,
     taskbarSettings,
     windowLayout,
+    searchHistory,
   }
 }
 

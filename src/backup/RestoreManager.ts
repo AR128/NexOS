@@ -1,4 +1,5 @@
 import { NOTEPAD_SETTINGS_KEY } from '../apps/notepad/notepadSettings'
+import { sanitizeSearchStoreState, SEARCH_HISTORY_KEY } from '../apps/search/searchStorage'
 import { THEME_SETTINGS_KEY } from '../hooks/useThemeSettings'
 import { notifyStoredValueChanged, setStoredValues } from '../storage/indexedDb'
 import {
@@ -25,6 +26,12 @@ export function validateStagedEnvironment(staged: StagedEnvironment): void {
   if (!staged.config.themeSettings || typeof staged.config.themeSettings !== 'object') {
     throw new Error('Staged theme settings are missing or invalid.')
   }
+  if (
+    staged.config.searchHistory !== undefined &&
+    (typeof staged.config.searchHistory !== 'object' || staged.config.searchHistory === null)
+  ) {
+    throw new Error('Staged search history is invalid.')
+  }
 }
 
 export async function commitStagedEnvironment(staged: StagedEnvironment): Promise<void> {
@@ -33,6 +40,8 @@ export async function commitStagedEnvironment(staged: StagedEnvironment): Promis
   await withSnapshotLock(async () => {
     await waitForPendingVfsWrites()
 
+    const sanitizedSearchHistory = sanitizeSearchStoreState(staged.config.searchHistory)
+
     await setStoredValues([
       { key: VFS_STORAGE_KEY, value: staged.vfs },
       { key: THEME_SETTINGS_KEY, value: staged.config.themeSettings },
@@ -40,6 +49,7 @@ export async function commitStagedEnvironment(staged: StagedEnvironment): Promis
       { key: DESKTOP_LAYOUT_KEY, value: staged.config.desktopLayout },
       { key: TASKBAR_SETTINGS_KEY, value: staged.config.taskbarSettings },
       { key: WINDOW_LAYOUT_KEY, value: staged.config.windowLayout },
+      { key: SEARCH_HISTORY_KEY, value: sanitizedSearchHistory },
     ])
 
     await refreshVfs()
@@ -50,5 +60,6 @@ export async function commitStagedEnvironment(staged: StagedEnvironment): Promis
     notifyStoredValueChanged(DESKTOP_LAYOUT_KEY)
     notifyStoredValueChanged(TASKBAR_SETTINGS_KEY)
     notifyStoredValueChanged(WINDOW_LAYOUT_KEY)
+    notifyStoredValueChanged(SEARCH_HISTORY_KEY)
   })
 }

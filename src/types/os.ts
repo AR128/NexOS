@@ -8,6 +8,7 @@ export type AppId =
   | 'clock'
   | 'recycle-bin'
   | 'settings'
+  | 'search'
 
 export type IconName =
   | 'nexos'
