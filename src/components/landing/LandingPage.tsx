@@ -28,6 +28,15 @@ const BIOME_LABELS: Record<BiomeMode, string> = {
   dusk: '◐ DUSK',
 }
 
+const DESKTOP_SHORTCUTS = [
+  { shortcut: 'Ctrl+Alt+T', action: 'Open Terminal' },
+  { shortcut: 'Ctrl+Alt+E', action: 'Open File Explorer' },
+  { shortcut: 'Ctrl+Alt+C', action: 'Open Calculator' },
+  { shortcut: 'Ctrl+Alt+N', action: 'Open Notepad' },
+  { shortcut: 'Ctrl+Alt+S', action: 'Toggle Start menu' },
+  { shortcut: 'Ctrl+Alt+M', action: 'Minimize active window' },
+]
+
 interface FeatureModule {
   id: string
   icon: PixelArtKind
@@ -280,9 +289,9 @@ export function LandingPage({ biome, onCycleBiome, onLaunch }: LandingPageProps)
       </header>
 
       {/* Main Content */}
-      <main className="relative z-20 mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col justify-center px-4 py-2 sm:py-3">
+      <main className="relative z-20 mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col overflow-y-auto px-4 py-2 sm:py-3">
         {page === 'home' && (
-          <section className="flex flex-col items-center text-center">
+          <section className="my-auto flex flex-col items-center text-center">
             {/* Minecraft Advancement Banner */}
             <div className="mc-panel mb-5 inline-flex items-center gap-3 px-4 py-2 text-left">
               <PixelArt kind="torch" className="h-7 w-7 shrink-0" />
@@ -389,11 +398,37 @@ export function LandingPage({ biome, onCycleBiome, onLaunch }: LandingPageProps)
                 </button>
               </div>
             </div>
+
+            <div className="mc-panel mt-4 w-full max-w-xl p-3 text-left sm:p-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-1">
+                <h2 className="mc-font-ui text-[11px] font-bold tracking-wider text-[#fde047]">
+                  DESKTOP KEYBOARD SHORTCUTS
+                </h2>
+                <span className="mc-font-ui text-[9px] text-slate-400">
+                  Available after launch
+                </span>
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {DESKTOP_SHORTCUTS.map(({ shortcut, action }) => (
+                  <div
+                    key={shortcut}
+                    className="mc-slot flex min-w-0 flex-col gap-1 px-2 py-1.5"
+                  >
+                    <kbd className="mc-font-ui whitespace-nowrap text-[9px] text-[#38bdf8] sm:text-[10px]">
+                      {shortcut}
+                    </kbd>
+                    <span className="font-mono text-[10px] leading-tight text-slate-200">
+                      {action}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
           </section>
         )}
 
         {page === 'features' && (
-          <section className="space-y-4">
+          <section className="my-auto space-y-4">
             <div className="mc-panel flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
               <div>
                 <h1 className="mc-font-display text-base text-white sm:text-lg">
@@ -494,7 +529,7 @@ export function LandingPage({ biome, onCycleBiome, onLaunch }: LandingPageProps)
         )}
 
         {page === 'about' && (
-          <section className="space-y-3">
+          <section className="my-auto space-y-3">
             <div className="mc-panel flex flex-col justify-between gap-2.5 p-3 sm:flex-row sm:items-center sm:px-4 sm:py-3">
               <div className="flex items-center gap-3">
                 <div className="mc-slot p-1.5">

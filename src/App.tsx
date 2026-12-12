@@ -190,6 +190,11 @@ function DesktopShell({ onExitToLanding }: { onExitToLanding: () => void }) {
     reloadWindowLayout,
   } = useWindowManager()
 
+  const windowsRef = useRef(windows)
+  useEffect(() => {
+    windowsRef.current = windows
+  }, [windows])
+
   const {
     layout: desktopLayoutMap,
     hiddenItems: hiddenDesktopItems,
@@ -384,14 +389,53 @@ function DesktopShell({ onExitToLanding }: { onExitToLanding: () => void }) {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.altKey && e.key.toLowerCase() === 't') {
-        e.preventDefault()
-        openApp('terminal')
+      if (
+        !e.ctrlKey ||
+        !e.altKey ||
+        e.shiftKey ||
+        e.metaKey ||
+        e.getModifierState('AltGraph')
+      ) return
+
+      let action: (() => void) | undefined
+      switch (e.code) {
+        case 'KeyT':
+          action = () => openApp('terminal')
+          break
+        case 'KeyE':
+          action = () => openApp('file-explorer')
+          break
+        case 'KeyC':
+          action = () => openApp('calculator')
+          break
+        case 'KeyN':
+          action = () => openApp('notepad')
+          break
+        case 'KeyS':
+          action = handleToggleStartMenu
+          break
+        case 'KeyM': {
+          const currentWindows = windowsRef.current
+          const targetWindowId =
+            currentWindows.find((win) => win.id === activeWindowId && !win.minimized)?.id ??
+            currentWindows
+              .filter((win) => !win.minimized)
+              .sort((a, b) => b.zIndex - a.zIndex)[0]?.id
+          if (targetWindowId) action = () => minimizeWindow(targetWindowId)
+          break
+        }
+        default:
+          return
       }
+
+      if (!action) return
+      e.preventDefault()
+      e.stopPropagation()
+      action()
     }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [openApp])
+    window.addEventListener('keydown', handleKeyDown, true)
+    return () => window.removeEventListener('keydown', handleKeyDown, true)
+  }, [activeWindowId, handleToggleStartMenu, minimizeWindow, openApp])
 
   const activeWindowTitle =
     windows.find((w) => w.id === activeWindowId && !w.minimized)?.title ?? null
