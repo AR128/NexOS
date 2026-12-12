@@ -12,6 +12,33 @@ import {
 import { searchWithTavily } from './tavilyService'
 import type { SearchHistoryEntry, SearchResultItem, SearchStoreState } from './types'
 
+function resolveDirectUrl(input: string): string | null {
+  const trimmed = input.trim()
+  if (!trimmed || /\s/.test(trimmed)) {
+    return null
+  }
+
+  const hasProtocol = /^https?:\/\//i.test(trimmed)
+  const looksLikeDomain =
+    /^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+([/:?#].*)?$/.test(trimmed) ||
+    /^localhost(:\d+)?([/:?#].*)?$/i.test(trimmed)
+
+  if (!hasProtocol && !looksLikeDomain) {
+    return null
+  }
+
+  const candidate = hasProtocol ? trimmed : `https://${trimmed}`
+  try {
+    const parsed = new URL(candidate)
+    if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.hostname) {
+      return parsed.href
+    }
+  } catch {
+    return null
+  }
+  return null
+}
+
 function formatDisplayDate(rawDate: string | null): string | null {
   if (!rawDate) return null
   const parsed = new Date(rawDate)
@@ -64,6 +91,13 @@ export function SearchApp() {
     async (rawQuery: string, forceRefresh = false) => {
       const trimmed = rawQuery.trim()
       if (!trimmed) return
+
+      const directUrl = resolveDirectUrl(trimmed)
+      if (directUrl) {
+        setError(null)
+        window.open(directUrl, '_blank', 'noopener,noreferrer')
+        return
+      }
 
       setQuery(trimmed)
       setError(null)
