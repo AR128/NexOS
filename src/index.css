@@ -180,6 +180,14 @@ body,
   background: var(--nx-surface-border-strong);
 }
 
+.nx-scrollbar-hidden {
+  scrollbar-width: none;
+}
+
+.nx-scrollbar-hidden::-webkit-scrollbar {
+  display: none;
+}
+
 ::selection {
   background: color-mix(in srgb, var(--nx-accent) 32%, transparent);
   color: var(--nx-text-primary);
